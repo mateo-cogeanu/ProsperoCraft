@@ -204,9 +204,45 @@ public class WebCheck {
   launcherOwner.serverRequest("select-instance","{\"id\":\""+survival.id()+"\"}");
   var focus=launcher.tick(0);
   ok(focus[32].equals("Survival")&&focus[90].equals("Survival")&&focus[93].equals("0"));
+  var browserState=(Map<?,?>)launcherOwner.server();
+  ok(browserState.get("name").equals("Survival")&&browserState.get("instance").equals(survival.id())
+     &&((List<?>)browserState.get("instances")).size()>=4&&browserState.get("instancesEditable").equals(true));
+  var launcherHttp=new ProsperoWeb(serverLibrary,launcherOwner,0,()->List.of("127.0.0.1"),clock::get);
+  try{
+   waitReady(launcherHttp);
+   var paired=request(launcherHttp,"POST","/pair","X-Pair-Code: "+launcherHttp.pairing()+"\r\n",new byte[0]);ok(paired.code==200);
+   var payload=request(launcherHttp,"GET","/server","Cookie: "+paired.cookie+"\r\n",new byte[0]);
+   ok(payload.code==200&&payload.body.contains(survival.id())&&payload.body.contains("Creative Builds"));
+  }finally{launcherHttp.close();}
   launcher.tick(0x20);ok(launcher.tick(0)[15].equals("81"));
   launcher.tick(0x40);ok(launcher.tick(0)[15].equals("82"));
-  launcher.tick(0x80);ok(launcher.tick(0)[15].equals("0"));
+  launcher.tick(0x4000);ok(launcher.tick(0)[11].equals("17")&&webField.get(launcher)==first);
+  var editing=(Map<?,?>)launcherOwner.server();ok(editing.get("settingsOnConsole").equals(true)&&editing.get("settingsEditable").equals(false));
+  try{launcherOwner.serverRequest("settings","{\"difficulty\":\"hard\"}");throw new AssertionError();}
+  catch(ProsperoWeb.Refused expected){ok(expected.status==409);}
+  launcher.tick(0x40);launcher.tick(0x40);ok(launcher.tick(0)[34].equals("World seed")&&launcher.tick(0)[44].equals("12345"));
+  launcher.tick(0x4000);ok(launcher.tick(0)[11].equals("6")&&launcher.tick(0)[106].equals("World seed"));
+  launcher.tick(0x8);
+  String seed="Seed "+"x".repeat(123);
+  for(char c:seed.toCharArray())launcher.tick(0x30000000|c);
+  launcher.tick(0x30000000|'z');
+  ok(launcher.tick(0)[29].equals(seed));
+  launcher.tick(0x20000001);ok(launcher.tick(0)[11].equals("17")&&ProsperoDedicatedServer.settings(survivalHome).get("level-seed").equals(seed));
+  launcher.tick(0x40);launcher.tick(0x4000);ok(launcher.tick(0)[82].equals("Game mode")&&launcher.tick(0)[93].equals("12"));
+  launcher.tick(0x10008000|10<<20|3<<16|1);ok(launcher.tick(0)[45].equals("Creative"));
+  launcher.tick(0x20);launcher.tick(0x4000);ok(launcher.tick(0)[82].equals("View distance")&&launcher.tick(0)[85].equals("3"));
+  launcher.tick(0x10008000|10<<20|3<<16|5);ok(launcher.tick(0)[50].equals("8"));
+  launcher.tick(0x10);launcher.tick(0x4000);ok(launcher.tick(0)[49].equals("Off"));
+  ok(ProsperoDedicatedServer.settings(survivalHome).get("pvp").equals("false")&&ProsperoDedicatedServer.settings(creativeHome).get("pvp").equals("true"));
+  launcher.tick(0x2000);
+  Files.createDirectories(survivalHome.resolve("world"));
+  launcher.tick(0x4000);
+  launcher.tick(0x10008000|17<<20|3<<16|2);
+  ok(launcher.tick(0)[11].equals("17")&&launcher.tick(0)[54].equals("LOCKED")
+      &&ProsperoDedicatedServer.settings(survivalHome).get("level-seed").equals(seed));
+  launcher.tick(0x2000);ok(launcher.tick(0)[15].equals("82")&&webField.get(launcher)==first);
+  ok(((Map<?,?>)launcherOwner.server()).get("settingsEditable").equals(true));
+  launcher.tick(0x80);launcher.tick(0x80);ok(launcher.tick(0)[15].equals("0"));
   launcher.tick(0x10);ok(launcher.tick(0)[15].equals("80"));
   launcher.tick(0x40);launcher.tick(0x40);ok(launcher.tick(0)[15].equals("1")&&launcher.tick(0)[90].equals("Survival"));
   launcher.tick(0x4000);ok(launcher.tick(0)[90].equals("Creative Builds"));

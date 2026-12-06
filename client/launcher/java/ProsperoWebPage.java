@@ -153,18 +153,29 @@ if(switched||document.activeElement!==$('srv-rename-name')&&$('srv-rename-name')
  $('srv-rename-name').value=s.name;$('srv-rename-name').dataset.saved=s.name;
 }
 let setup=s.state==='SELECT';$('srv-download').hidden=!setup;$('srv-download').textContent=s.download;$('srv-eula-row').hidden=!setup||s.eula;$('srv-progress').hidden=s.state!=='PREPARING';$('srv-progress').value=s.progress;$('srv-message').textContent=s.message||({RUNNING:'Players can join now. Save and stop saves the world first.',STARTING:'Loading the world. The first start can take longer.',STOPPING:'Saving the world. Keep ProsperoCraft open.',STOPPED:'The server shut down and saved its world.',FAILED:'The server stopped with an error. Check the reports.'}[s.state]||'');
-let action={SELECT:'Start server',PREPARING:'Cancel setup',RUNNING:'Save and stop',STOPPED:'Return to launcher',FAILED:'Return to launcher'}[s.state];$('srv-action').hidden=!action;$('srv-action').textContent=action||'';$('srv-action').disabled=serverBusy;
+let action={SELECT:'Start server',PREPARING:'Cancel setup',RUNNING:'Save and stop',STOPPED:'Return to launcher',FAILED:'Return to launcher'}[s.state];$('srv-action').hidden=!action;$('srv-action').textContent=action||'';$('srv-action').disabled=serverBusy||s.settingsOnConsole;
 let online=s.state==='RUNNING';$('srv-online').hidden=!online;$('srv-join').hidden=!s.address;$('srv-players').textContent=online?(s.players.length+' / '+s.maxPlayers+' players'+(s.players.length?': '+s.players.join(', '):'')):'';$('srv-uptime').textContent=online?'Up '+duration(s.uptime):'';
 $('srv-console-panel').hidden=!online;if(online&&s.consoleSerial!==consoleSerial){consoleSerial=s.consoleSerial;let box=$('srv-console'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<40;box.textContent=s.console.join('\\n');if(bottom)box.scrollTop=box.scrollHeight}
-let form=$('srv-settings');for(let el of form.elements)if(el.name||el.id==='srv-settings-save')el.disabled=!s.settingsEditable||serverBusy||(el.name==='level-seed'&&!s.seedEditable);$('srv-seed-help').textContent=s.seedEditable?'For a new world. Leave blank for a random seed.':'This version already has a world. Its seed is set.';$('srv-settings-note').textContent=s.settingsEditable?'Changes apply the next time the server starts.':'Stop the server to change these settings.';
-if(!settingsDirty&&s.settings)for(let [k,v] of Object.entries(s.settings)){let el=form.elements[k];if(!el)continue;if(el.type==='checkbox')el.checked=v==='true';else if(document.activeElement!==el)el.value=v}}
-let consoleSerial=-1,settingsDirty=false;
+let form=$('srv-settings');for(let el of form.elements)if(el.name||el.id==='srv-settings-save')el.disabled=!s.settingsEditable||serverBusy||(el.name==='level-seed'&&!s.seedEditable);$('srv-seed-help').textContent=s.seedEditable?'For a new world. Leave blank for a random seed.':'This version already has a world. Its seed is set.';$('srv-settings-note').textContent=s.settingsOnConsole?'Server settings are open on your PS5.':s.settingsEditable?'Changes apply the next time the server starts.':'Stop the server to change these settings.';
+if(!settingsDirty&&s.settings){
+ settingsBaseline=s.settings;
+ for(let [k,v] of Object.entries(s.settings)){
+  let el=form.elements[k];if(!el)continue;
+  if(el.type==='checkbox')el.checked=v==='true';else if(el.value!==v)el.value=v;
+ }
+}}
+let consoleSerial=-1,settingsDirty=false,settingsBaseline={};
 function duration(t){let h=Math.floor(t/3600),m=Math.floor(t%3600/60);return h?h+'h '+m+'m':m?m+'m':'under a minute'}
 $('srv-settings').addEventListener('input',()=>{settingsDirty=true});
 $('srv-settings').onsubmit=async e=>{
- e.preventDefault();if(!server||serverBusy)return;
- let values={version:server.version,instance:server.instance};
- for(let el of e.target.elements)if(el.name&&!el.disabled)values[el.name]=el.type==='checkbox'?String(el.checked):el.value;
+ e.preventDefault();if(!server||serverBusy||!server.settingsEditable)return;
+ let changes={};
+ for(let el of e.target.elements)if(el.name&&!el.disabled){
+  let value=el.type==='checkbox'?String(el.checked):el.value;
+  if(value!==settingsBaseline[el.name])changes[el.name]=value;
+ }
+ if(!Object.keys(changes).length){settingsDirty=false;renderServer(server);status('Server settings are up to date.');return}
+ let values={version:server.version,instance:server.instance,...changes};
  serverBusy=true;renderServer(server);
  try{let next=await api('/server/settings','POST',{'Content-Type':'application/json'},JSON.stringify(values));settingsDirty=false;renderServer(next);status('Server settings saved.')}
  catch(e){status(e.message)}
@@ -212,7 +223,7 @@ $('srv-command-form').onsubmit=async e=>{e.preventDefault();let text=$('srv-comm
 for(let chip of document.querySelectorAll('[data-command]'))chip.onclick=()=>sendCommand(chip.dataset.command);
 $('srv-copy').onclick=async()=>{let text=$('srv-address').textContent;try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(text);else{let area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();let ok=document.execCommand('copy');area.remove();if(!ok)throw Error()}status('Address copied: '+text)}catch(e){status('Copy failed. Select the address and copy it manually.')}};
 async function loadServer(){let previous=server,next=await api('/server');if(!serverBusy&&server===previous)renderServer(next)}
-$('srv-action').onclick=async()=>{if(!server||serverBusy)return;let op={SELECT:'start',PREPARING:'cancel',RUNNING:'stop',STOPPED:'return',FAILED:'return'}[server.state];if(!op)return;if(op==='start'&&settingsDirty){status('Save your server settings before starting.');return}if(op==='start'&&!server.eula&&!$('srv-eula').checked){status('Accept the Minecraft EULA first.');return}if(op==='stop'&&!confirm('Save the world and stop the server?'))return;serverBusy=true;$('srv-action').disabled=true;try{renderServer(await api('/server/'+op,'POST',{'X-Server-Version':server.instance,'X-Accept-Eula':$('srv-eula').checked?'yes':'no'}));status(op==='start'?'Starting. ProsperoCraft restarts into server mode; pair again with the new code.':op==='return'?'Returning to the launcher on your PS5.':'Request sent to your PS5.')}catch(e){status(e.message)}finally{serverBusy=false;if(server)renderServer(server)}};
+$('srv-action').onclick=async()=>{if(!server||serverBusy||server.settingsOnConsole)return;let op={SELECT:'start',PREPARING:'cancel',RUNNING:'stop',STOPPED:'return',FAILED:'return'}[server.state];if(!op)return;if(op==='start'&&settingsDirty){status('Save your server settings before starting.');return}if(op==='start'&&!server.eula&&!$('srv-eula').checked){status('Accept the Minecraft EULA first.');return}if(op==='stop'&&!confirm('Save the world and stop the server?'))return;serverBusy=true;$('srv-action').disabled=true;try{renderServer(await api('/server/'+op,'POST',{'X-Server-Version':server.instance,'X-Accept-Eula':$('srv-eula').checked?'yes':'no'}));status(op==='start'?'Starting. ProsperoCraft restarts into server mode; pair again with the new code.':op==='return'?'Returning to the launcher on your PS5.':'Request sent to your PS5.')}catch(e){status(e.message)}finally{serverBusy=false;if(server)renderServer(server)}};
 setInterval(async()=>{if(document.hidden||serverBusy||$('server').hidden||$('manager').hidden)return;try{await loadServer()}catch(e){status(e.message||'Disconnected. Pair again with the code on your PS5.')}},2000);
 setInterval(async()=>{if(document.hidden||working||$('manager').hidden)return;try{let next=await api('/api');theme(next.theme)}catch(e){status(e.message||'Disconnected')}},5000);refresh();
 </script></html>

@@ -115,8 +115,13 @@ int main(){
  assert(desktop_hit(16,server_list_x,server_item_y+server_item_pitch,4,5).kind==-1);
  assert(desktop_hit(16,server_list_x,server_item_y+server_item_height,4,9).kind==-1);
  assert(desktop_hit(16,server_create_x,server_create_y,0,0).target==server_new);
- assert(desktop_hit(16,server_rename_x,server_action_y,0,0).target==server_rename);
+ assert(desktop_hit(16,server_settings_x,server_action_y,0,0).target==server_settings);
  assert(desktop_hit(16,server_create_x,server_create_y,0,0,0,false,false,false,false,true,0,false,true).kind==-1);
+ assert(desktop_hit(server_settings_page,server_settings_panel_x(0)+server_settings_inset,server_settings_row_y,0,0).target==0);
+ assert(desktop_hit(server_settings_page,server_settings_panel_x(1)+server_settings_inset,server_settings_row_y+4*server_settings_pitch,0,0).target==9);
+ assert(desktop_hit(server_settings_page,server_settings_panel_x(1),server_settings_row_y,0,0).kind==-1);
+ assert(desktop_hit(server_settings_page,server_settings_panel_x(0)+server_settings_inset,server_settings_row_y+server_settings_row_height,0,0).kind==-1);
+ assert(desktop_hit(server_settings_page,1000,70,0,0,0,false,false,false,false,true).kind==-1);
  assert(desktop_hit(16,server_control_x,server_action_y,0,0).target==server_start);
  assert(desktop_hit(16,server_control_x+server_control_width-1,server_action_y+server_action_height-1,0,0).target==server_start);
  assert(desktop_hit(16,server_control_x,server_action_y+server_action_height,0,0).kind==-1);

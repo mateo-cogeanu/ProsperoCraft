@@ -483,8 +483,8 @@ inline void compose_content(Canvas& c) noexcept {
    server_button(left,server_action_y,server_control_width,server_action_height,
        ready?"Start server":consent?"Accept EULA and start":running?"Save and stop":"Return to launcher",
        !ready||row==server_start,true);
-  if(ready)server_button(server_rename_x,server_action_y,server_rename_width,server_action_height,"Rename",row==server_rename,false);
-  if(running&&fields[89][0])title(c,server_rename_x,594,fields[89].data(),23,width-(server_rename_x-left),0xaac8b2);
+  if(ready)server_button(server_settings_x,server_action_y,server_settings_width,server_action_height,"Settings",row==server_settings,false);
+  if(running&&fields[89][0])title(c,server_settings_x,594,fields[89].data(),23,width-(server_settings_x-left),0xaac8b2);
 
   c.rounded(left,675,width,2,1,ink(0x355346));
   label(c,left,709,"Browser control",31);
@@ -503,6 +503,33 @@ inline void compose_content(Canvas& c) noexcept {
    label(c,left,815,pairing,25,0xaac8b2);
   }else{
    title(c,left,762,fields[107][0]?fields[107].data():"Waiting for a local network address",25,width,0xaac8b2);
+  }
+ }else if(page==server_settings_page){
+  label(c,settings_x,165,"Server settings",68);
+  title(c,settings_x,249,fields[90].data(),29,950,0xc7eed0);
+  constexpr auto timing="Changes apply on the next start";
+  label(c,settings_x+settings_width-int(Canvas::text_width(timing,25)),253,timing,25,0xaac8b2);
+  for(int column=0;column<2;column++){
+   const int panel=server_settings_panel_x(column),x=panel+server_settings_inset,w=server_settings_row_width;
+   card(c,panel,server_top,server_settings_panel_width,server_bottom-server_top);
+   label(c,x,326,column==0?"Instance and world":"Players and performance",32);
+   for(int i=0;i<server_settings_column;i++){
+    const int index=column*server_settings_column+i,y=server_settings_row_y+i*server_settings_pitch;
+    const bool active=row==index;
+    const std::string_view kind=fields[52+index].data();
+    const bool locked=kind=="LOCKED",toggle=kind=="TOGGLE",on=std::strcmp(fields[42+index].data(),"On")==0;
+    if(active)selection(c,x,y,w,server_settings_row_height);
+#ifdef PROSPERO_TOOLKIT
+    c.control(x,y,w,server_settings_row_height,active,active&&!locked&&pressed_at&&now_ms()-pressed_at<110);
+    if(toggle)c.toggle(index,x+w-104,y+25,on);
+    else if(!locked)c.chevron(x+w-30,y+server_settings_row_height/2,1);
+#else
+    c.rounded(x,y,w,server_settings_row_height,18,ink(active?0x1e3c30:0x142b24));
+    if(!locked&&!toggle)label(c,x+w-43,y+28,">",27,0xa9eab6);
+#endif
+    label(c,x+22,y+10,fields[32+index].data(),27);
+    title(c,x+22,y+48,fields[42+index].data(),24,w-112,locked?0x9db0a4:0xc7eed0);
+   }
   }
  }else if(page==10){
   if(number(93)==1||number(93)==2)icon_selector(c);else scrolling_list(c,true);

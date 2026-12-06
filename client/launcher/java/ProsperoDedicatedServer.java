@@ -73,7 +73,7 @@ final class ProsperoDedicatedServer {
   catch(java.nio.charset.CharacterCodingException legacy){options.clear();try(var in=Files.newBufferedReader(file,StandardCharsets.ISO_8859_1)){options.load(in);}}
   return options;
  }
- /** Browser-editable server.properties keys, validated; applied on the next start. */
+ /** Launcher and browser server.properties keys, validated and applied on the next start. */
  static final List<String> EDITABLE=List.of("motd","max-players","difficulty","gamemode","view-distance","simulation-distance","pvp","white-list","level-seed");
  static String validSetting(String key,String value){
   if("level-seed".equals(key)&&(value!=null&&(value.length()>128||value.codePoints().anyMatch(Character::isISOControl))))

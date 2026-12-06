@@ -24,15 +24,20 @@ inline constexpr int server_list_x=server_x+server_inset,server_item_width=serve
 inline constexpr int server_rows=5,server_item_y=385,server_item_pitch=79,server_item_height=72;
 inline constexpr int server_create_x=server_x+356,server_create_y=311,server_create_width=206,server_create_height=58;
 inline constexpr int server_action_y=570,server_action_height=72,server_control_width=422;
-inline constexpr int server_rename_x=server_control_x+server_control_width+20,server_rename_width=172;
-inline constexpr int server_new=80,server_start=81,server_rename=82;
+inline constexpr int server_settings_x=server_control_x+server_control_width+20,server_settings_width=248;
+inline constexpr int server_new=80,server_start=81,server_settings=82;
+inline constexpr int server_settings_page=17,server_settings_column=5;
+inline constexpr int server_settings_gap=24,server_settings_panel_width=(settings_width-server_settings_gap)/2;
+inline constexpr int server_settings_inset=24,server_settings_row_width=server_settings_panel_width-2*server_settings_inset;
+inline constexpr int server_settings_row_y=378,server_settings_pitch=102,server_settings_row_height=88;
+inline constexpr int server_settings_panel_x(int column){return settings_x+column*(server_settings_panel_width+server_settings_gap);}
 // Commands share the bounded UI mailbox. Expected page prevents stale clicks
 // from activating a different screen after an asynchronous transition.
 inline unsigned pointer_command(int page,int kind,int target,bool click){return 0x10000000u|(unsigned(page)<<20)|(unsigned(kind)<<16)|(click?0x8000:0)|unsigned(target);}
 struct DesktopHit {int kind=-1,target=0;};
 inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide=0,bool offline=false,bool installed=false,bool shader=false,bool local_profiles=false,bool servers=false,int settings_offset=0,bool server_select=true,bool server_action=true){
  auto box=[&](int a,int b,int w,int h){return x>=a&&x<a+w&&y>=b&&y<b+h;};
- bool modal=page==6||(page>=7&&page<=11)||page==14||page==15;
+ bool modal=page==server_settings_page||page==6||(page>=7&&page<=11)||page==14||page==15;
  const int* tx=servers?server_tab_x:standard_tab_x;
  const int* widths=servers?server_tab_width:standard_tab_width;
  if(!modal)for(int i=0;i<(servers?4:3);i++)if(box(tx[i],52,widths[i],68))return {0,slot_tab(i,servers)};
@@ -41,9 +46,15 @@ inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide
    for(int i=0;i<server_rows&&first+i<count;i++)
     if(box(server_list_x,server_item_y+i*server_item_pitch,server_item_width,server_item_height))return {3,first+i};
    if(box(server_create_x,server_create_y,server_create_width,server_create_height))return {3,server_new};
-   if(box(server_rename_x,server_action_y,server_rename_width,server_action_height))return {3,server_rename};
+   if(box(server_settings_x,server_action_y,server_settings_width,server_action_height))return {3,server_settings};
   }
   if(server_action&&box(server_control_x,server_action_y,server_control_width,server_action_height))return {3,server_start};
+  return {};
+ }
+ if(page==server_settings_page){
+  for(int column=0;column<2;column++)for(int i=0;i<server_settings_column;i++)
+   if(box(server_settings_panel_x(column)+server_settings_inset,server_settings_row_y+i*server_settings_pitch,
+          server_settings_row_width,server_settings_row_height))return {3,column*server_settings_column+i};
   return {};
  }
  if(page==0){for(int i=0;i<8&&first+i<count;i++)if(box(70+i%4*450,342+i/4*272+slide,420,242))return {1,first+i};}

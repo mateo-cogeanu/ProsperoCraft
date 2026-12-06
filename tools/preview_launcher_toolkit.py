@@ -174,6 +174,12 @@ page_preview=r'''
   field(83,"RUNNING");field(7,"Hold X  Save and stop");field(84,"192.0.2.24:25565");field(85,"Existing world");field(88,"Online  ·  2 / 8 players  ·  up 1h 12m");field(89,"Alex, Steve");settle_preview();save_scene("servers-online");prospero_menu::hold_start=prospero_menu::now_ms()-500;settle_preview();save_scene("servers-hold-stop");prospero_menu::hold_start=0;std::snprintf(prospero_menu::toast_text,sizeof(prospero_menu::toast_text),"%s","Could not reach Modrinth. Check the network and try again.");prospero_menu::toast_error=true;prospero_menu::toast_start=prospero_menu::now_ms()-1000;prospero_menu::toast_until=prospero_menu::now_ms()+600000;settle_preview();save_scene("servers-toast-error");prospero_menu::toast_until=0;
   field(83,"STOPPING");field(7,"");settle_preview();save_scene("servers-saving");
   field(83,"FAILED");field(7,"X  Select");settle_preview();save_scene("servers-failed");
+  field(11,"17");field(15,"3");field(7,"D-PAD  Navigate     X  Edit     CIRCLE  Servers");
+  const char* serverLabels[]={"Instance name","Server list name","World seed","Game mode","Difficulty","Max players","Whitelist only","PvP","View distance","Simulation distance"};
+  const char* serverValues[]={"Survival with friends","ProsperoCraft Vanilla Server","Set by the existing world","Survival","Easy","8","Off","On","6","4"};
+  for(int i=0;i<10;i++){field(32+i,serverLabels[i]);field(42+i,serverValues[i]);field(52+i,"");}
+  field(54,"LOCKED");field(58,"TOGGLE");field(59,"TOGGLE");
+  settle_preview();save_scene("server-settings");
   puts("PASS actual pointer callback rejects moving dropdown clicks and accepts settled visual row");
   puts("PASS actual Vulkan horizontal outgoing/incoming page frames, both side chevrons across six themes and fractional clipped dropdown scrolling with thumb");
 '''
