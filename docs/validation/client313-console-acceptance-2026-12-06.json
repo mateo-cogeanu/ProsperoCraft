@@ -1,0 +1,11 @@
+{
+  "app_version": "01.000.313",
+  "title_id": "PPSA99874",
+  "package_sha256": "1668a93840396185790f339970733cc15eed889023c3f60f820ef596879e178f",
+  "matching_build_source_commit": "7767b67e920cbfc360f2b8e377862782516a8540",
+  "date": "2026-12-06",
+  "console_acceptance": "The maintainer accepted the PS5 server settings candidate for publication.",
+  "shader_confirmation": "The maintainer explicitly confirmed their usual shader pack worked on physical PS5 with build 313. The pack and profile were not separately identified.",
+  "scope": "No separately confirmed LAN join, world save/reload or endurance results.",
+  "publication": "The maintainer requested a ProsperoStore update for build 313."
+}

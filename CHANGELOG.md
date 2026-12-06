@@ -1,5 +1,14 @@
 # Changelog
 
+## 01.000.313 · Server instances and PS5 settings, 2026-12-06
+
+- Create named Vanilla server instances with separate worlds and custom seeds.
+- Browse and manage servers in the redesigned PS5 and browser menus.
+- Edit the selected server’s settings directly on PS5.
+- Fixed the saved server list in the paired browser manager.
+
+See the [release notes](docs/releases/client-server-instances-313.md) and [PS5 confirmation](docs/validation/client313-console-acceptance-2026-12-06.json).
+
 ## 01.000.308 · Dedicated hosting beta and launcher improvements, 2026-11-25
 
 - Host Vanilla Minecraft Java 26.x on your local network and manage it from a paired phone or browser.
