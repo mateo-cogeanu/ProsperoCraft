@@ -156,6 +156,39 @@ def stage_openal_iostream(work, llvm, sdk):
     return staged
 
 
+def scope_openal_filebuf(work, llvm, sdk):
+    """Use OpenAL's array allocator for the SDK file buffer it instantiates."""
+    llvm_bin = llvm / 'bin'
+    original = work / 'ios-instantiations-original.o'
+    with original.open('wb') as output:
+        subprocess.run([str(llvm_bin / 'llvm-ar'), 'p', str(sdk / 'target/lib/libc++.a'),
+                        'ios.instantiations.cpp.o'], stdout=output, check=True)
+    symbols = {'_Znam', '_ZdaPv'}
+    relocation_dump = subprocess.check_output([str(llvm_bin / 'llvm-objdump'), '-r', str(original)],
+                                              text=True)
+    seen = set()
+    section = ''
+    for line in relocation_dump.splitlines():
+        if line.startswith('RELOCATION RECORDS FOR '):
+            section = line
+        columns = line.split()
+        if len(columns) != 3 or not columns[1].startswith('R_X86_64_'):
+            continue
+        symbol = columns[2].split('-')[0].split('+')[0]
+        if symbol not in symbols:
+            continue
+        if not section.startswith('RELOCATION RECORDS FOR [.text._ZNSt3__113basic_filebuf'):
+            raise ValueError(f'SDK array ownership changed in {section}')
+        seen.add(symbol)
+    if seen != symbols:
+        raise ValueError('Missing reviewed SDK file buffer allocation pair')
+    scoped = work / 'ios-instantiations-openal.o'
+    subprocess.run([str(llvm_bin / 'llvm-objcopy'),
+                    *(f'--redefine-sym={name}=ps5openal_{name}' for name in sorted(symbols)),
+                    str(original), str(scoped)], check=True)
+    return scoped
+
+
 def scope_lwjgl_allocator(binding, work, llvm, linker):
     """Route LWJGL allocation and release through one allocator on this probe."""
     native = binding / 'ps5'
@@ -259,6 +292,7 @@ def main():
     sdk = runtime / '.tools/native-sdk/ps5-payload-sdk'
     graphics = graphics_options(a.graphics_input, work, a.llvm_home.resolve(), runtime, sdk)
     iostream = stage_openal_iostream(work, a.llvm_home.resolve(), sdk)
+    filebuf = scope_openal_filebuf(work, a.llvm_home.resolve(), sdk)
     lwjgl = scope_lwjgl_allocator(a.lwjgl331_build.resolve(), work, a.llvm_home.resolve(), a.lld.absolute())
     fault = work / 'startup-fault.o'
     subprocess.run([str(a.llvm_home.resolve() / 'bin/clang'), '-target','x86_64-sie-ps5',
@@ -271,7 +305,8 @@ def main():
         '--major','17','--probe-dir',str(ROOT / 'client/java17_bootstrap'),
         '--extra-assets',str(work / 'publisher'),'--management','--compiler-tls',
         '--library','lwjgl331=' + str(lwjgl),
-        '--link-object',str(a.ffi_core.resolve()),'--link-object',str(fault),'--link-object',str(iostream),'--llvm-home',str(a.llvm_home.resolve()),
+        '--link-object',str(a.ffi_core.resolve()),'--link-object',str(fault),
+        '--link-object',str(iostream),'--link-object',str(filebuf),'--llvm-home',str(a.llvm_home.resolve()),
         '--lld',str(a.lld.absolute()),'--boot-jdk',str(jdk),'--image-dir',str(a.image_dir.resolve()),
         '--import-stub',str(sdk / 'target/lib/libSceSystemService.so'),
         '--work-dir',str(work / 'package'), *graphics], check=True)
