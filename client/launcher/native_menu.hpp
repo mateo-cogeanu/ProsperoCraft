@@ -415,89 +415,95 @@ inline void compose_content(Canvas& c) noexcept {
   if(y<920)wrap(c,790,y+8+slide,fields[65].data(),1000,1);
  }else if(page==16){
   constexpr int panel_end=settings_x+settings_width, panel_height=server_bottom-server_top;
-  constexpr int left=server_x+server_inset, left_width=server_world_width-2*server_inset;
-  constexpr int control_right=server_control_x+server_control_width;
-  label(c,server_x,170,"Dedicated servers",68);
-  label(c,server_x,251,fields[88][0]?fields[88].data():"Host a Minecraft Java world for players on your local network.",26,fields[88][0]?0xb6f2be:0xaac8b2);
-  // Browser control: QR at the header's right edge, address and pairing code beside it.
+  constexpr int left=server_control_x, width=server_detail_width;
+  const std::string_view status=fields[83].data();
+  const bool ready=status=="SELECT", running=status=="RUNNING", consent=status=="EULA", preparing=status=="PREPARING";
+  const bool stopped=status=="STOPPED", failed=status=="FAILED";
+
+  auto server_button=[&](int x,int y,int w,int h,const char* text,bool focused,bool primary){
+   if(focused)selection(c,x,y,w,h);
+   c.rounded(x,y,w,h,16,ink(primary?0xa9eab6:0x355346));
+   if(!primary)c.rounded(x+2,y+2,w-4,h-4,14,ink(0x1b332a));
+   const int size=primary?30:25;
+   auto position=centered_text(x,y,w,h,text,size);
+   label(c,position.x,position.y,text,size,primary?0x102c1b:0xeaf0e8);
+  };
+
+  label(c,server_x,165,"Servers",68);
+  label(c,server_x,248,"Host Vanilla Minecraft on your local network.",27,0xaac8b2);
+  c.rounded(panel_end-174,200,174,48,24,ink(0x29473a));
+  auto badge=centered_text(panel_end-174,200,174,48,"Early beta",23);
+  label(c,badge.x,badge.y,"Early beta",23,0xc7eed0);
+
+  card(c,server_x,server_top,server_list_width,panel_height);
+  label(c,server_list_x,329,"Server instances",32);
+  const int first=number(91), count=number(92), active=number(93);
+  for(int i=0;i<server_rows&&first+i<count;i++){
+   const int y=server_item_y+i*server_item_pitch;
+   const bool chosen=first+i==active, focused=ready&&row==first+i;
+   if(focused)selection(c,server_list_x,y,server_item_width,server_item_height);
+   c.rounded(server_list_x,y,server_item_width,server_item_height,14,ink(chosen?0x284b3c:0x1b332a));
+   if(chosen)c.rounded(server_list_x+8,y+13,5,46,2,ink(0xa9eab6));
+   title(c,server_list_x+24,y+6,fields[32+2*i].data(),29,server_item_width-64);
+   label(c,server_list_x+24,y+39,fields[33+2*i].data(),22,0xaac8b2);
+#ifdef PROSPERO_TOOLKIT
+   if(ready)c.chevron(server_list_x+server_item_width-28,y+server_item_height/2,1);
+#endif
+  }
+  if(count>server_rows){
+   constexpr int track=server_rows*server_item_pitch-(server_item_pitch-server_item_height);
+   const int thumb=std::max(28,track*server_rows/count),x=server_list_x+server_item_width+10;
+   c.rounded(x,server_item_y,4,track,2,ink(0x355346));
+   c.rounded(x,server_item_y+(track-thumb)*first/(count-server_rows),4,thumb,2,ink(0x8dbda0));
+  }
+  if(ready)server_button(server_create_x,server_create_y,server_create_width,server_create_height,"+ New server",row==server_new,false);
+
+  card(c,server_detail_x,server_top,panel_end-server_detail_x,panel_height);
+  const char* state=running?fields[88].data():status=="STARTING"?"Loading the world":status=="STOPPING"?"Saving the world":
+    stopped?"Server stopped":failed?"Server stopped with an error":preparing?"Preparing the server":"Server offline";
+  c.rounded(left,342,11,11,5,ink(running?0xa9eab6:0x829b8e));
+  title(c,left+24,330,state,25,width-24,running?0xb6f2be:0xaac8b2);
+  title(c,left,376,fields[90].data(),54,width);
+  char world[96];std::snprintf(world,sizeof(world),"Vanilla %.16s  /  %.32s",fields[82].data(),fields[85].data());
+  label(c,left,451,world,27,0xaac8b2);
+  if(running&&fields[84][0]){
+   label(c,left,508,"Join address",24,0xaac8b2);
+   title(c,left+174,498,fields[84].data(),35,width-174);
+  }else if(consent){
+   wrap(c,left,507,"Read the Minecraft EULA at minecraft.net/eula before accepting.",width,2,25);
+  }else if(preparing){
+   wrap(c,left,501,fields[87].data(),width,2,24);
+   c.rounded(left,577,width,10,5,ink(0x355346));
+   if(number(20)>0)c.rounded(left,577,unsigned(width*number(20)/1000),10,5,ink(0xa9eab6));
+   title(c,left,603,fields[21].data(),25,width,0xaac8b2);
+  }else if(ready){
+   title(c,left,507,fields[87][0]?fields[87].data():fields[86].data(),25,width,0xaac8b2);
+  }
+  if(ready||consent||running||stopped||failed)
+   server_button(left,server_action_y,server_control_width,server_action_height,
+       ready?"Start server":consent?"Accept EULA and start":running?"Save and stop":"Return to launcher",
+       !ready||row==server_start,true);
+  if(ready)server_button(server_rename_x,server_action_y,server_rename_width,server_action_height,"Rename",row==server_rename,false);
+  if(running&&fields[89][0])title(c,server_rename_x,594,fields[89].data(),23,width-(server_rename_x-left),0xaac8b2);
+
+  c.rounded(left,675,width,2,1,ink(0x355346));
+  label(c,left,709,"Browser control",31);
   const char* matrix=fields[102].data();const int qr_size=std::atoi(matrix);const char* bits=std::strchr(matrix,':');
   const bool qr=fields[108][0]&&bits&&qr_size>=21&&qr_size<=49&&std::strlen(bits+1)==size_t(qr_size*qr_size);
-  constexpr int qr_box=148;const int right=qr?panel_end-qr_box-24:panel_end;
   if(qr){
-   ++bits;const int scale=qr_box/qr_size,side=qr_size*scale,qx=panel_end-side,qy=154+(qr_box-side)/2;
+   constexpr int box=148;
+   ++bits;const int scale=box/qr_size,side=qr_size*scale,qx=left+width-side,qy=711+(box-side)/2;
    c.rectangle(qx,qy,side,side,static_cast<ps5::demo::Color>(prospero_palette::raw_ink(0xffffff)));
-   for(int y=0;y<qr_size;y++)for(int x=0;x<qr_size;x++)if(bits[y*qr_size+x]=='1')c.rectangle(qx+x*scale,qy+y*scale,scale,scale,static_cast<ps5::demo::Color>(prospero_palette::raw_ink(0)));
+   for(int y=0;y<qr_size;y++)for(int x=0;x<qr_size;x++)if(bits[y*qr_size+x]=='1')
+    c.rectangle(qx+x*scale,qy+y*scale,scale,scale,static_cast<ps5::demo::Color>(prospero_palette::raw_ink(0)));
   }
   if(fields[108][0]){
-   char remote[160];std::snprintf(remote,sizeof(remote),"Browser control  %.64s   Code  %.16s",fields[108].data(),fields[109].data());
-   label(c,right-int(Canvas::text_width(remote,26)),251,remote,26,0xc7eed0);
-  }else if(fields[107][0]&&std::strcmp(fields[107].data(),"Starting")!=0&&std::strcmp(fields[107].data(),"Discovering local addresses")!=0){
-   title(c,right-640,251,fields[107].data(),24,640,0x8fae9d);
-  }
-  c.rounded(right-170,195,170,46,23,ink(0x29473a));
-  auto badge=centered_text(right-170,195,170,46,"Early beta",23);
-  label(c,badge.x,badge.y,"Early beta",23,0xc7eed0);
-  card(c,server_x,server_top,server_world_width,panel_height);
-  card(c,server_controls_panel,server_top,panel_end-server_controls_panel,panel_height);
-  const std::string_view status=fields[83].data();
-  const bool running=status=="RUNNING",ready=status=="SELECT",consent=status=="EULA",preparing=status=="PREPARING";
-  const bool stopped=status=="STOPPED",failed=status=="FAILED",finished=stopped||failed;
-  const char* state=running?"Online on your network":status=="STARTING"?"Starting server":status=="STOPPING"?"Saving world":
-    stopped?"Server stopped":failed?"Server stopped with an error":preparing?"Preparing server":"Server offline";
-  c.rounded(left,369,12,12,6,ink(running?0xb6f2be:0x829b8e));
-  label(c,left+28,355,state,27,running?0xb6f2be:0xc1d2c8);
-  char world[64];std::snprintf(world,sizeof(world),"Vanilla %.16s",fields[82].data());
-  title(c,left,407,fields[90].data(),56,left_width);
-  label(c,left,488,world,27,0xa2beab);
-  c.rounded(left,550,left_width,2,1,ink(0x355346));
-  label(c,left,580,"Server address",30,0xc7eed0);
-  const bool address_available=running&&fields[84][0];
-  c.rounded(left,632,left_width,95,20,ink(address_available?0x275442:0x17352a));
-  if(address_available)label(c,left+27,653,fields[84].data(),42);
-  else label(c,left+27,660,"Available when the server is online",30,0xa2beab);
-  wrap(c,left,759,ready?(fields[87][0]?fields[87].data():
-     "Each server instance has its own world and settings. Use Browser control to edit them."):
-     "Join from Minecraft Java on the same version. Open Multiplayer, choose Direct Connection, and enter the address.",left_width,3,27);
-  if(ready)label(c,left,859,fields[85].data(),25,0xa2beab);
-  label(c,server_control_x,350,consent?"Minecraft EULA":ready?"Server setup":"Server controls",42);
-  if(ready){
-   if(row==0)selection(c,server_control_x,server_version_y,server_control_width,server_version_height);
-#ifdef PROSPERO_TOOLKIT
-   c.control(server_control_x,server_version_y,server_control_width,server_version_height,row==0,false);
-   c.chevron(control_right-42,server_version_y+server_version_height/2,1);
-#else
-   c.rounded(server_control_x,server_version_y,server_control_width,server_version_height,20,ink(0x1e3c30));
-   label(c,control_right-51,server_version_y+34,">",32,0xa9eab6);
-#endif
-   label(c,server_control_x+28,server_version_y+13,"Server instance",24,0x9cb9a7);
-   title(c,server_control_x+28,server_version_y+49,fields[90].data(),34,server_control_width-92);
-   title(c,server_control_x,551,fields[86].data(),25,server_control_width,0xc7eed0);
-   action(c,server_control_x,server_create_y,server_control_width,"New server instance",row==2,false,server_edit_height);
-   action(c,server_control_x,server_rename_y,server_control_width,"Rename server instance",row==3,false,server_edit_height);
-  }else if(consent){
-   wrap(c,server_control_x,445,"Read and accept the Minecraft EULA before starting this server.",server_control_width,3,27);
-   title(c,server_control_x,552,"minecraft.net/eula",34,server_control_width,0xc7eed0);
-  }else if(preparing){
-   wrap(c,server_control_x,445,fields[87].data(),server_control_width,2,27);
-   c.rounded(server_control_x,554,server_control_width,12,6,ink(0x29473a));
-   if(number(20)>0)c.rounded(server_control_x,554,unsigned(server_control_width*number(20)/1000),12,6,ink(0xa9eab6));
-   label(c,server_control_x,591,fields[21].data(),27,0xa2beab);
+   title(c,left,762,fields[108].data(),31,width-(qr?174:0),0xc7eed0);
+   char pairing[48];std::snprintf(pairing,sizeof(pairing),"Pairing code  %.16s",fields[109].data());
+   label(c,left,815,pairing,25,0xaac8b2);
   }else{
-   const char* detail=running?"Keep ProsperoCraft open while players are connected. Save and stop when you're done hosting."
-     :stopped?"The server shut down and saved its world."
-     :failed?"Open the reports to see the server log."
-     :status=="STOPPING"?"Wait for the server to finish saving before closing ProsperoCraft."
-     :"Loading the server and preparing the world. The first start can take longer.";
-   wrap(c,server_control_x,445,detail,server_control_width,4,27);
-   if(running){
-    label(c,server_control_x,612,"Players online",27,0xc7eed0);
-    wrap(c,server_control_x,656,fields[89][0]?fields[89].data():"Nobody yet",server_control_width,3,27);
-   }
+   title(c,left,762,fields[107][0]?fields[107].data():"Waiting for a local network address",25,width,0xaac8b2);
   }
-  if(ready||consent||running||finished)
-   action(c,server_control_x,server_action_y,server_control_width,
-       ready?"Start server":consent?"Accept EULA and start":running?"Save and stop":"Return to launcher",
-       !ready||row==1,true,server_action_height);
  }else if(page==10){
   if(number(93)==1||number(93)==2)icon_selector(c);else scrolling_list(c,true);
  }else if(page==9){
@@ -768,7 +774,7 @@ inline void pointer_input(int x,int y,bool click)noexcept{
   if(page==2)settings_offset=int(settings_scroll.value(now_ms()));
 #endif
   const std::string_view server_status=page==16?fields[83].data():"";
-  auto hit=desktop_hit(page,x,y,page==0?number(14):number(84),page==0?number(13):page==12?number(93):number(83),layout_slide,std::strcmp(fields[71].data(),"OFFLINE")==0,std::strcmp(fields[103].data(),"INSTALLED")==0,std::strcmp(fields[82].data(),"Shaders")==0,std::strcmp(fields[71].data(),"LOCAL")==0,std::strcmp(fields[1].data(),"ON")==0,settings_offset,server_status=="SELECT",
+  auto hit=desktop_hit(page,x,y,page==0?number(14):page==16?number(91):number(84),page==0?number(13):page==12?number(93):page==16?number(92):number(83),layout_slide,std::strcmp(fields[71].data(),"OFFLINE")==0,std::strcmp(fields[103].data(),"INSTALLED")==0,std::strcmp(fields[82].data(),"Shaders")==0,std::strcmp(fields[71].data(),"LOCAL")==0,std::strcmp(fields[1].data(),"ON")==0,settings_offset,server_status=="SELECT",
       server_status=="SELECT"||server_status=="EULA"||server_status=="RUNNING"||server_status=="STOPPED"||server_status=="FAILED");
 if(page==0&&y>=495&&y<585){if(x>=5&&x<58&&number(14)>0)hit={5,0};if(x>=1862&&x<1915&&number(14)+8<number(13))hit={5,1};}
 #ifdef PROSPERO_TOOLKIT

@@ -105,7 +105,7 @@ public class WebCheck {
   var actions=new ArrayList<String>();
   var serverOwner=new Owner(){public Object server(){return Map.of("state","SELECT","version","26.3");}public void serverAction(String action,String version,boolean eula)throws Exception{if(action.equals("start")&&!eula)throw new ProsperoWeb.Refused(409,"Read and accept the Minecraft EULA first");actions.add(action+":"+version+":"+eula);}};
   var hosting=new ProsperoWeb(lib,serverOwner,0,()->List.of("127.0.0.1"),clock::get);waitReady(hosting);
-  ok(request(hosting,"GET","/s","",new byte[0]).code==200&&request(hosting,"GET","/s","",new byte[0]).body.contains("Dedicated server"));ok(request(hosting,"GET","/server","",new byte[0]).code==401);ok(request(hosting,"POST","/server/stop","",new byte[0]).code==401);
+  ok(request(hosting,"GET","/s","",new byte[0]).code==200&&request(hosting,"GET","/s","",new byte[0]).body.contains("srv-instance-list"));ok(request(hosting,"GET","/server","",new byte[0]).code==401);ok(request(hosting,"POST","/server/stop","",new byte[0]).code==401);
   String hostAuth="Cookie: "+request(hosting,"POST","/pair","X-Pair-Code: "+hosting.pairing()+"\r\n",new byte[0]).cookie+"\r\n";
   ok(request(hosting,"GET","/server",hostAuth,new byte[0]).body.contains("SELECT"));
   ok(request(hosting,"POST","/server/select",hostAuth+"X-Server-Version: 26.2\r\n",new byte[0]).code==200);
@@ -166,7 +166,7 @@ public class WebCheck {
   var libraryField=ProsperoLauncher.class.getDeclaredField("library");libraryField.setAccessible(true);((ProsperoLibrary)libraryField.get(launcher)).settings().serverBeta=true;
   var webField=ProsperoLauncher.class.getDeclaredField("web");webField.setAccessible(true);var serverWebField=ProsperoLauncher.class.getDeclaredField("serverWeb");serverWebField.setAccessible(true);
   set(launcher,"tab",3);set(launcher,"page",16);launcher.tick(0);ok(webField.get(launcher)!=null&&(boolean)serverWebField.get(launcher));Object first=webField.get(launcher);
-  launcher.tick(0x10008000|16<<20|3<<16|0);ok(launcher.tick(0)[11].equals("10")&&webField.get(launcher)==first);launcher.tick(0x2000);ok(launcher.tick(0)[11].equals("16")&&webField.get(launcher)==first);
+  launcher.tick(0x10008000|16<<20|3<<16|80);ok(launcher.tick(0)[11].equals("10")&&webField.get(launcher)==first);launcher.tick(0x2000);ok(launcher.tick(0)[11].equals("16")&&webField.get(launcher)==first);
   var served=(ProsperoWeb)first;var ownerField=ProsperoWeb.class.getDeclaredField("owner");ownerField.setAccessible(true);var launcherOwner=(ProsperoWeb.Owner)ownerField.get(served);
   ok(new Gson().toJson(launcherOwner.server()).contains("\"state\":\"SELECT\""));
   for(String[] refused:new String[][]{{"stop","26.3","no"},{"return","26.3","no"},{"cancel","26.3","no"},{"start","0.0","yes"},{"jump","26.3","no"}})try{launcherOwner.serverAction(refused[0],refused[1],refused[2].equals("yes"));throw new AssertionError(refused[0]);}catch(ProsperoWeb.Refused expected){}
@@ -198,9 +198,24 @@ public class WebCheck {
   ok(reopenedServerLibrary.selectedServer().id().equals(creative.id())&&reopenedServerLibrary.selectedServer().name().equals("Creative Builds"));
   ok(reopenedServerLibrary.serverInstances().stream().anyMatch(i->i.equals(survival)&&ProsperoDedicatedServer.home(root,i).equals(survivalHome)));
   ok(ProsperoDedicatedServer.settings(survivalHome).get("level-seed").equals("12345")&&Files.readString(oldHome.resolve("world/level.dat")).equals("legacy world"));
-  launcher.tick(0x10008000|16<<20|3<<16|2);ok(launcher.tick(0)[11].equals("10"));
+  launcher.tick(0x10008000|16<<20|3<<16|80);ok(launcher.tick(0)[11].equals("10"));
   launcher.tick(0x4000);ok(launcher.tick(0)[11].equals("6")&&launcher.tick(0)[106].equals("Server instance name"));
   launcher.tick(0x8000);ok(launcher.tick(0)[11].equals("16")&&serverLibrary.serverInstances().size()>=4);
+  launcherOwner.serverRequest("select-instance","{\"id\":\""+survival.id()+"\"}");
+  var focus=launcher.tick(0);
+  ok(focus[32].equals("Survival")&&focus[90].equals("Survival")&&focus[93].equals("0"));
+  launcher.tick(0x20);ok(launcher.tick(0)[15].equals("81"));
+  launcher.tick(0x40);ok(launcher.tick(0)[15].equals("82"));
+  launcher.tick(0x80);ok(launcher.tick(0)[15].equals("0"));
+  launcher.tick(0x10);ok(launcher.tick(0)[15].equals("80"));
+  launcher.tick(0x40);launcher.tick(0x40);ok(launcher.tick(0)[15].equals("1")&&launcher.tick(0)[90].equals("Survival"));
+  launcher.tick(0x4000);ok(launcher.tick(0)[90].equals("Creative Builds"));
+  for(int n=0;n<6;n++)serverLibrary.addServer("Test server "+n,"26.3");
+  launcher.tick(0x10008000|16<<20|3<<16|0);
+  for(int n=0;n<5;n++)launcher.tick(0x40);
+  ok(launcher.tick(0)[91].equals("1")&&launcher.tick(0)[15].equals("5")&&launcher.tick(0)[90].equals("Survival"));
+  launcher.tick(0x10008000|16<<20|3<<16|81);
+  ok(launcher.tick(0)[83].equals("EULA"));launcher.tick(0x2000);
   var hostedField=ProsperoLauncher.class.getDeclaredField("hosted");hostedField.setAccessible(true);var fakeHosted=new ProsperoDedicatedServer.Session(root.resolve("servers/test"),ProsperoDedicatedServer.RELEASES.get(0));hostedField.set(launcher,fakeHosted);
   fakeHosted.status=ProsperoDedicatedServer.Session.Status.RUNNING;set(launcher,"page",16);ok(launcher.tick(0)[7].equals("Hold X  Save and stop")&&launcher.tick(0)[88].startsWith("Online  ·  0 / 8 players"));
   try{launcherOwner.serverRequest("select-instance","{\"id\":\""+survival.id()+"\"}");throw new AssertionError();}catch(ProsperoWeb.Refused expected){ok(expected.status==409);}

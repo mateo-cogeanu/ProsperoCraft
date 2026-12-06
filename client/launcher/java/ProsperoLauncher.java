@@ -73,6 +73,7 @@ public final class ProsperoLauncher {
    var profile=current.library.selectServer(id==null?serving:id,true);
    if(!profile.version().equals(serving))throw new java.io.IOException("Server instance version does not match the launch request");
    current.tab=3;current.page=16;
+   current.focusSelectedServer();
    current.hosted=new ProsperoDedicatedServer.Session(current.serverHome(),release);
    current.hosted.start();
   }
@@ -81,7 +82,7 @@ public final class ProsperoLauncher {
   if(current.hosted!=null||!current.serverBoot.isEmpty())return new String[0];
   return current.arguments(null,null);
  }
- static boolean serverBeta(){return "01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION);}
+ static boolean serverBeta(){return "01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION);}
  private boolean serverTabVisible(){return serverBeta()&&(library.settings().serverBeta||hosted!=null||"01.000.303".equals(ProsperoBuild.VERSION));}
  private void settingsInput(int direction,boolean confirm)throws Exception {
   var settings=library.settings();
@@ -103,6 +104,17 @@ public final class ProsperoLauncher {
  static boolean serverHandoff(){return current.hosted!=null||!current.serverBoot.isEmpty();}
  static String serverBoot(){return current.serverBoot;}
  private Path serverHome(){return ProsperoDedicatedServer.home(ProsperoDedicatedServer.base(library.root),library.selectedServer());}
+ private static final int SERVER_NEW=80,SERVER_START=81,SERVER_RENAME=82,SERVER_ROWS=5;
+ private int serverFirst,serverListFocus;
+ private void focusServer(int index){
+  row=serverListFocus=index;
+  serverFirst=Math.max(0,Math.min(serverFirst,Math.max(0,library.serverInstances().size()-SERVER_ROWS)));
+  if(index<serverFirst)serverFirst=index;
+  if(index>=serverFirst+SERVER_ROWS)serverFirst=index-SERVER_ROWS+1;
+ }
+ private void focusSelectedServer(){
+  focusServer(Math.max(0,library.serverInstances().indexOf(library.selectedServer())));
+ }
  private void serverInput(int buttons)throws Exception {
   if(hosted!=null){
    if((buttons&0x4000)!=0){
@@ -121,15 +133,30 @@ public final class ProsperoLauncher {
    return;
   }
   if((buttons&0x2000)!=0){selectTab(0);return;}
-  if((buttons&0x10)!=0)row=switch(row){case 1->3;case 3->2;default->0;};
-  if((buttons&0x40)!=0)row=switch(row){case 0->2;case 2->3;default->1;};
+  var profiles=library.serverInstances();
+  if((buttons&0x20)!=0&&row<SERVER_START)row=SERVER_START;
+  if((buttons&0x80)!=0&&row>=SERVER_START)focusServer(Math.min(serverListFocus,profiles.size()-1));
+  if((buttons&0x10)!=0){
+   if(row==SERVER_RENAME)row=SERVER_START;
+   else if(row==0)row=SERVER_NEW;
+   else if(row>0&&row<SERVER_NEW)focusServer(row-1);
+  }
+  if((buttons&0x40)!=0){
+   if(row==SERVER_START)row=SERVER_RENAME;
+   else if(row==SERVER_NEW)focusServer(0);
+   else if(row<profiles.size()-1)focusServer(row+1);
+  }
   if((buttons&0x4000)!=0){
-   if(row==0){
-    var profiles=library.serverInstances();
-    dropdown(10,Math.max(0,profiles.indexOf(library.selectedServer())));return;
+   if(row<profiles.size()){
+    focusServer(row);
+    if(!profiles.get(row).id().equals(library.selectedServer().id())){
+     library.selectServer(profiles.get(row).id(),false);serverMessage="";
+    }
+    return;
    }
-   if(row==2){dropdown(11,0);return;}
-   if(row==3){var server=library.selectedServer();editingServerId=server.id();beginServerName(server.name());return;}
+   if(row==SERVER_NEW){dropdown(11,0);return;}
+   if(row==SERVER_RENAME){var server=library.selectedServer();editingServerId=server.id();beginServerName(server.name());return;}
+   if(row!=SERVER_START)return;
    if(busy){serverMessage="Wait for the current launcher task to finish.";return;}
    serverMessage="";
    if(!ProsperoDedicatedServer.accepted(serverHome()))serverConsent=true;
@@ -189,7 +216,7 @@ public final class ProsperoLauncher {
       !"01.000.298".equals(ProsperoBuild.VERSION) && !"01.000.299".equals(ProsperoBuild.VERSION) &&
       !"01.000.300".equals(ProsperoBuild.VERSION) && !"01.000.301".equals(ProsperoBuild.VERSION) &&
       !"01.000.302".equals(ProsperoBuild.VERSION) && !"01.000.303".equals(ProsperoBuild.VERSION) &&
-      !"01.000.304".equals(ProsperoBuild.VERSION)&&!"01.000.305".equals(ProsperoBuild.VERSION)&&!"01.000.306".equals(ProsperoBuild.VERSION)&&!"01.000.307".equals(ProsperoBuild.VERSION)&&!"01.000.308".equals(ProsperoBuild.VERSION)&&!"01.000.309".equals(ProsperoBuild.VERSION)&&!"01.000.310".equals(ProsperoBuild.VERSION)&&!"01.000.311".equals(ProsperoBuild.VERSION)) return false;
+      !"01.000.304".equals(ProsperoBuild.VERSION)&&!"01.000.305".equals(ProsperoBuild.VERSION)&&!"01.000.306".equals(ProsperoBuild.VERSION)&&!"01.000.307".equals(ProsperoBuild.VERSION)&&!"01.000.308".equals(ProsperoBuild.VERSION)&&!"01.000.309".equals(ProsperoBuild.VERSION)&&!"01.000.310".equals(ProsperoBuild.VERSION)&&!"01.000.311".equals(ProsperoBuild.VERSION)&&!"01.000.312".equals(ProsperoBuild.VERSION)) return false;
   return selectedLegacy121();
  }
  static boolean selectedLegacy121(){
@@ -201,7 +228,7 @@ public final class ProsperoLauncher {
   return ("01.000.282".equals(ProsperoBuild.VERSION)||"01.000.283".equals(ProsperoBuild.VERSION)
       ||"01.000.284".equals(ProsperoBuild.VERSION)||"01.000.285".equals(ProsperoBuild.VERSION)
         ||"01.000.286".equals(ProsperoBuild.VERSION)||"01.000.287".equals(ProsperoBuild.VERSION)||"01.000.288".equals(ProsperoBuild.VERSION)
-        ||"01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION))
+        ||"01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION))
       &&"26.3".equals(current.detail.version)&&"fabric".equals(current.detail.loader);
  }
  static boolean observeFabric263Stalls(){
@@ -354,7 +381,7 @@ public final class ProsperoLauncher {
    if(editingServerId==null)library.addServer(keyboard,draftServerVersion);
    else if(editingServerId.equals(library.selectedServer().id()))library.renameServer(keyboard);
    else throw new IllegalStateException("Select the server instance again before renaming");
-   serverMessage=editingServerId==null?"Server instance created.":"Server instance renamed.";row=0;
+   serverMessage=editingServerId==null?"Server instance created.":"Server instance renamed.";focusSelectedServer();
   }else{draftName=ProsperoLibrary.clean(keyboard);customName=true;}page=keyboardReturn;}
   if((buttons&0x2000)!=0){keyboard=originalText;page=keyboardReturn;}
  }
@@ -425,7 +452,7 @@ public final class ProsperoLauncher {
      case "select-instance"->library.selectServer(fields.get("id"),false);
      case "rename-instance"->{checkServerInstance(fields.get("id"));library.renameServer(fields.get("name"));}
     }
-    serverMessage="";
+    focusSelectedServer();serverMessage="";
    }else if(action.equals("settings")){
     if(serverPreparing||(hosted!=null&&!hosted.finished()))throw new ProsperoWeb.Refused(409,"Stop the server before changing its settings");
     var changes=serverFields(body);
@@ -465,7 +492,7 @@ public final class ProsperoLauncher {
     if(page!=16||busy)throw new ProsperoWeb.Refused(409,"Finish the current step on your PS5 first");
     if(action.equals("select")){
      try{library.selectServer(version,true);}catch(IllegalArgumentException invalid){throw new ProsperoWeb.Refused(400,"Choose a supported Vanilla server release");}
-     serverMessage="";break;
+     focusSelectedServer();serverMessage="";break;
     }
     String instance=version.isEmpty()?library.selectedServer().id():version;
     if(!library.selectedServer().id().equals(instance)){
@@ -582,8 +609,8 @@ public final class ProsperoLauncher {
   int keep=(page==4||page==5)&&detail!=null?library.instances().indexOf(detail):0;
   tab=next;page=tabPage();
   if(page==2)settingsFirst=0;
-  if(page==16)serverMessage="";
   top=false;selected=tab==0?Math.max(0,keep):0;row=0;cached=null;
+  if(page==16){serverMessage="";focusSelectedServer();}
  }
  private void createInstance(){page=1;tab=0;top=false;row=0;if(versions.isEmpty()&&!busy)catalog();}
  private int cardCount(){return library.instances().size()+1;}
@@ -597,9 +624,9 @@ public final class ProsperoLauncher {
  private void cardPage(int direction){int next=selected/8*8+direction*8;if(next>=0&&next<cardCount()){selected=Math.min(cardCount()-1,next+selected%8);top=false;}}
  private int listFirst=0,listReturnFirst=0;
  private int visibleListFirst(int size){int visible=page==13?7:8;listFirst=Math.max(0,Math.min(Math.min(listFirst,row),Math.max(0,size-visible)));if(row>=listFirst+visible)listFirst=row-visible+1;return listFirst;}
- private List<String> choices(){return switch(dropdownKind){case 0->versions.stream().map(v->v.id()+(v.type().equals("snapshot")?"  [snapshot]":"")+(draftSupported(v.id())?"":"  [Coming soon]")).toList();case 1,2->List.of(ProsperoLibrary.ICONS);case 3->java.util.stream.IntStream.range(0,ProsperoLibrary.RESOLUTIONS.length).mapToObj(ProsperoLibrary::resolutionLabel).toList();case 4->List.of("1","2","3","4","5","6");case 6->List.of("Vanilla",fabricLabel(),"NeoForge  [Coming soon]");case 7->ProsperoInput.LABELS;case 8->List.of(THEMES);case 9->List.of("Quick refresh - launch cache","Full repair - verify every file");case 10->library.serverInstances().stream().map(i->i.name()+"  ·  "+i.version()).toList();case 11->ProsperoDedicatedServer.RELEASES.stream().map(ProsperoDedicatedServer.Release::version).toList();default->List.of(BACKGROUNDS);};}
+ private List<String> choices(){return switch(dropdownKind){case 0->versions.stream().map(v->v.id()+(v.type().equals("snapshot")?"  [snapshot]":"")+(draftSupported(v.id())?"":"  [Coming soon]")).toList();case 1,2->List.of(ProsperoLibrary.ICONS);case 3->java.util.stream.IntStream.range(0,ProsperoLibrary.RESOLUTIONS.length).mapToObj(ProsperoLibrary::resolutionLabel).toList();case 4->List.of("1","2","3","4","5","6");case 6->List.of("Vanilla",fabricLabel(),"NeoForge  [Coming soon]");case 7->ProsperoInput.LABELS;case 8->List.of(THEMES);case 9->List.of("Quick refresh - launch cache","Full repair - verify every file");case 11->ProsperoDedicatedServer.RELEASES.stream().map(ProsperoDedicatedServer.Release::version).toList();default->List.of(BACKGROUNDS);};}
  private void dropdown(int kind,int choice){dropdownKind=kind;dropdownChoice=choice;dropdownReturn=page;dropdownRow=row;listReturnFirst=listFirst;page=10;row=choice;listFirst=Math.max(0,choice-7);top=false;}
- private void choose()throws Exception {if(dropdownKind==9){int choice=row;page=dropdownReturn;row=dropdownRow;listFirst=listReturnFirst;if(choice==0)refreshCache();else install(false);return;}switch(dropdownKind){case 10->{library.selectServer(library.serverInstances().get(row).id(),false);serverMessage="";}case 11->{draftServerVersion=ProsperoDedicatedServer.RELEASES.get(row).version();editingServerId=null;row=dropdownRow;listFirst=listReturnFirst;beginServerName("Vanilla "+draftServerVersion);return;}case 0->{versionChoice=row;if(!customName)draftName=defaultName(versions.get(row).id());}case 1->draftIcon=row;case 2->library.icon(detail,row);case 3->{library.settings().resolution=row;library.save();}case 4->{library.settings().workers=row+1;library.save();}case 5->{library.settings().background=row+1;library.save();}case 8->{int before=library.settings().theme;library.settings().theme=row;try{library.save();}catch(Exception failed){library.settings().theme=before;throw failed;}}case 7->{int before=library.settings().controllerKeys[bindingIndex];library.settings().controllerKeys[bindingIndex]=ProsperoInput.CODES.get(row);try{library.save();}catch(Exception failed){library.settings().controllerKeys[bindingIndex]=before;throw failed;}}case 6->{if(row==2)throw new java.io.IOException("NeoForge is coming soon");draftLoader=row;if(!customName&&!versions.isEmpty())draftName=defaultName(versions.get(versionChoice).id());}}page=dropdownReturn;row=dropdownRow;listFirst=listReturnFirst;}
+ private void choose()throws Exception {if(dropdownKind==9){int choice=row;page=dropdownReturn;row=dropdownRow;listFirst=listReturnFirst;if(choice==0)refreshCache();else install(false);return;}switch(dropdownKind){case 11->{draftServerVersion=ProsperoDedicatedServer.RELEASES.get(row).version();editingServerId=null;row=dropdownRow;listFirst=listReturnFirst;beginServerName("Vanilla "+draftServerVersion);return;}case 0->{versionChoice=row;if(!customName)draftName=defaultName(versions.get(row).id());}case 1->draftIcon=row;case 2->library.icon(detail,row);case 3->{library.settings().resolution=row;library.save();}case 4->{library.settings().workers=row+1;library.save();}case 5->{library.settings().background=row+1;library.save();}case 8->{int before=library.settings().theme;library.settings().theme=row;try{library.save();}catch(Exception failed){library.settings().theme=before;throw failed;}}case 7->{int before=library.settings().controllerKeys[bindingIndex];library.settings().controllerKeys[bindingIndex]=ProsperoInput.CODES.get(row);try{library.save();}catch(Exception failed){library.settings().controllerKeys[bindingIndex]=before;throw failed;}}case 6->{if(row==2)throw new java.io.IOException("NeoForge is coming soon");draftLoader=row;if(!customName&&!versions.isEmpty())draftName=defaultName(versions.get(versionChoice).id());}}page=dropdownReturn;row=dropdownRow;listFirst=listReturnFirst;}
  private void openContent(ProsperoModrinth.Kind kind)throws Exception {contentKind=kind;shadowScale=kind==ProsperoModrinth.Kind.SHADER?ProsperoShaderSettings.scale(library.game(detail)):100;contentInstalled=false;activeContentIcon="";contentQuery="";contentOffset=0;contentTotal=0;contentHits=List.of();contentQueue=modrinth.queue(library.game(detail));page=12;row=0;top=false;browse();}
  private void browse(){if(busy)return;var instance=detail;var kind=contentKind;String query=contentQuery;int offset=contentOffset;boolean installedView=contentInstalled;message=installedView?"Reading installed files":"Loading Modrinth";
   runTask("MODRINTH",attempt->{
@@ -666,7 +693,7 @@ public final class ProsperoLauncher {
    if(expected!=page)return state();
    boolean click=(command&0x8000)!=0;
    if(page==16&&kind==3&&(hosted!=null||serverConsent||serverPreparing)){
-    if(click&&target==1)return tickModel(0x4000);
+    if(click&&target==SERVER_START)return tickModel(0x4000);
     return state();
    }
    if(kind==0){if(click&&target<(serverTabVisible()?4:3)&&page!=6&&!(page>=7&&page<=11)&&page!=14&&hosted==null&&!serverConsent&&!(page==16&&serverPreparing))selectTab(target);}
@@ -675,6 +702,12 @@ public final class ProsperoLauncher {
    else if(kind==4&&page==6&&target<5){if(physicalEditing&&target<3)return state();if(!physicalEditing)key=40+target;if(click){int[] actions={0x1000,0x200,0x100,0x2000,0x8000};return tickModel(actions[target]);}}
    else if(kind==4&&click){if(page==6&&physicalEditing&&target<3)return state();int[] actions={0x1000,0x200,0x100,0x2000,0x8000,0x80,0x20,0x8000,0x1000};if(target<actions.length)return tickModel(actions[target]);}
    else if(kind==5&&page==0){if(click)cardPage(target==0?-1:1);}
+   else if(kind==3&&page==16){
+    if(target<library.serverInstances().size())focusServer(target);
+    else if(target==SERVER_NEW||target==SERVER_START||target==SERVER_RENAME)row=target;
+    else return state();
+    if(click)return tickModel(0x4000);
+   }
    else if(kind==3&&(page==10?target<choices().size():page==13?target<23:page==2?target<SETTINGS_ROWS:target<32)){row=target;top=false;if(click)return tickModel(0x4000);}
   }else if(tag==2){int key=command&255;
    if(key==1)return tickModel(page==6?0x8000:0x4000);
@@ -818,6 +851,13 @@ public final class ProsperoLauncher {
    f[7]=serverPreparing?"CIRCLE  Cancel download":serverConsent?"X  Accept     CIRCLE  Back":
        hosted==null?"L1 / R1  Tabs     D-PAD  Navigate     X  Select     CIRCLE  Instances":
        hosted.status==ProsperoDedicatedServer.Session.Status.RUNNING?"Hold X  Save and stop":hosted.finished()?"X  Return to launcher":"Saving or starting. Please wait.";
+   var profiles=library.serverInstances();
+   int first=Math.min(serverFirst,Math.max(0,profiles.size()-SERVER_ROWS));
+   f[91]=""+first;f[92]=""+profiles.size();f[93]=""+profiles.indexOf(profile);
+   for(int i=0;i<SERVER_ROWS&&first+i<profiles.size();i++){
+    var item=profiles.get(first+i);
+    f[32+2*i]=item.name();f[33+2*i]="Vanilla "+item.version();
+   }
    f[82]=profile.version();f[90]=profile.name();
    f[83]=hosted!=null?hosted.status.name():serverConsent?"EULA":serverPreparing?"PREPARING":"SELECT";
    f[84]=hosted==null?"":hosted.address();

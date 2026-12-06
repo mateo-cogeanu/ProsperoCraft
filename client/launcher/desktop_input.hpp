@@ -16,14 +16,16 @@ inline constexpr int slot_tab(int slot,bool servers){return servers&&slot>=0&&sl
 inline constexpr int settings_x=104,settings_width=1712,settings_top=306;
 inline constexpr int settings_pitch=103,settings_row_height=93,settings_rows_visible=6;
 inline constexpr int settings_height=settings_pitch*settings_rows_visible;
-inline constexpr int server_x=settings_x,server_top=306,server_bottom=924;
-inline constexpr int server_world_width=968,server_gap=28,server_inset=42;
-inline constexpr int server_controls_panel=server_x+server_world_width+server_gap;
-inline constexpr int server_control_x=server_controls_panel+server_inset;
-inline constexpr int server_control_width=settings_width-server_world_width-server_gap-2*server_inset;
-inline constexpr int server_version_y=432,server_version_height=108,server_action_height=92;
-inline constexpr int server_create_y=592,server_rename_y=680,server_edit_height=72;
-inline constexpr int server_action_y=server_bottom-server_inset-server_action_height;
+inline constexpr int server_x=settings_x,server_top=302,server_bottom=924;
+inline constexpr int server_list_width=594,server_gap=28,server_inset=32;
+inline constexpr int server_detail_x=server_x+server_list_width+server_gap;
+inline constexpr int server_control_x=server_detail_x+42,server_detail_width=settings_x+settings_width-server_control_x-42;
+inline constexpr int server_list_x=server_x+server_inset,server_item_width=server_list_width-2*server_inset-14;
+inline constexpr int server_rows=5,server_item_y=385,server_item_pitch=79,server_item_height=72;
+inline constexpr int server_create_x=server_x+356,server_create_y=311,server_create_width=206,server_create_height=58;
+inline constexpr int server_action_y=570,server_action_height=72,server_control_width=422;
+inline constexpr int server_rename_x=server_control_x+server_control_width+20,server_rename_width=172;
+inline constexpr int server_new=80,server_start=81,server_rename=82;
 // Commands share the bounded UI mailbox. Expected page prevents stale clicks
 // from activating a different screen after an asynchronous transition.
 inline unsigned pointer_command(int page,int kind,int target,bool click){return 0x10000000u|(unsigned(page)<<20)|(unsigned(kind)<<16)|(click?0x8000:0)|unsigned(target);}
@@ -35,10 +37,13 @@ inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide
  const int* widths=servers?server_tab_width:standard_tab_width;
  if(!modal)for(int i=0;i<(servers?4:3);i++)if(box(tx[i],52,widths[i],68))return {0,slot_tab(i,servers)};
  if(page==16){
-  if(server_select&&box(server_control_x,server_version_y,server_control_width,server_version_height))return {3,0};
-  if(server_select&&box(server_control_x,server_create_y,server_control_width,server_edit_height))return {3,2};
-  if(server_select&&box(server_control_x,server_rename_y,server_control_width,server_edit_height))return {3,3};
-  if(server_action&&box(server_control_x,server_action_y,server_control_width,server_action_height))return {3,1};
+  if(server_select){
+   for(int i=0;i<server_rows&&first+i<count;i++)
+    if(box(server_list_x,server_item_y+i*server_item_pitch,server_item_width,server_item_height))return {3,first+i};
+   if(box(server_create_x,server_create_y,server_create_width,server_create_height))return {3,server_new};
+   if(box(server_rename_x,server_action_y,server_rename_width,server_action_height))return {3,server_rename};
+  }
+  if(server_action&&box(server_control_x,server_action_y,server_control_width,server_action_height))return {3,server_start};
   return {};
  }
  if(page==0){for(int i=0;i<8&&first+i<count;i++)if(box(70+i%4*450,342+i/4*272+slide,420,242))return {1,first+i};}
