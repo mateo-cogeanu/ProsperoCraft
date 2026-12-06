@@ -214,6 +214,13 @@ public final class HelloLts {
      nativeStage(8);
      stage("Actual331 native allocation/read/write/free passed");
      checkGlfwCallback(loader, memory);
+     stage("Preparing the LWJGL331 JNI table on the future render thread");
+     Class<?> threadLocal = loader.loadClass("org.lwjgl.system.ThreadLocalUtil");
+     var setupEnvData = threadLocal.getMethod("setupEnvData");
+     long tableOwner = (long) setupEnvData.invoke(null);
+     if (tableOwner == 0 || (long) setupEnvData.invoke(null) != tableOwner)
+      throw new AssertionError("LWJGL331 JNI table ownership check failed");
+     stage("LWJGL331 JNI table ownership check passed");
     } else stage("HOST ONLY: native PS5 binding skipped explicitly");
     nativeStage(9);
     if (Boolean.getBoolean("ps5.mc17.hostEntryOnly")) {

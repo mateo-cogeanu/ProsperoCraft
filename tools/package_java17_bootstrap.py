@@ -157,17 +157,19 @@ def stage_openal_iostream(work, llvm, sdk):
 
 
 def scope_lwjgl_allocator(binding, work, llvm, linker):
-    """Rebind the generated LWJGL allocation API as one ownership family."""
+    """Route LWJGL allocation and release through one allocator on this probe."""
     native = binding / 'ps5'
     audit = json.loads((native / 'audit.json').read_text())
+    memory_api = {'malloc', 'calloc', 'realloc', 'free', 'posix_memalign'}
     units = {
-        'org_lwjgl_system_MemoryAccessJNI.c.o',
-        'org_lwjgl_system_libc_LibCStdlib.c.o',
+        'org_lwjgl_system_MemoryAccessJNI.c.o': memory_api,
+        'org_lwjgl_system_libc_LibCStdlib.c.o': memory_api,
+        'org_lwjgl_system_ThreadLocalUtil.c.o': {'malloc', 'free'},
+        'common_tools.c.o': {'calloc', 'free'},
+        'org_lwjgl_stb_STBVorbis.c.o': {'malloc', 'realloc', 'free'},
     }
-    names = ('malloc', 'calloc', 'realloc', 'free', 'posix_memalign')
-    renames = {name: 'clientgpu___wrap_' + name for name in names}
     pins = audit['objectsSha256']
-    if not units <= pins.keys():
+    if not units.keys() <= pins.keys():
         raise ValueError('Missing reviewed LWJGL allocation units')
 
     def undefined(path):
@@ -184,16 +186,19 @@ def scope_lwjgl_allocator(binding, work, llvm, linker):
         if sha(original) != digest:
             raise ValueError('LWJGL object differs from its audit: ' + name)
         originals.append(original)
-        if name not in units:
+        imports = undefined(original)
+        allocations = imports & memory_api
+        if allocations != units.get(name, set()):
+            raise ValueError('Review changed allocation imports in ' + name)
+        if not allocations:
             inputs.append(original)
             continue
-        if undefined(original) != renames.keys():
-            raise ValueError('Review changed allocation imports in ' + name)
+        renames = {symbol: 'clientgpu___wrap_' + symbol for symbol in sorted(allocations)}
         scoped = work / name
         subprocess.run([str(llvm / 'bin/llvm-objcopy'),
-                        *('--redefine-sym=' + name + '=' + target for name, target in renames.items()),
+                        *('--redefine-sym=' + symbol + '=' + target for symbol, target in renames.items()),
                         str(original), str(scoped)], check=True)
-        if undefined(scoped) != set(renames.values()):
+        if undefined(scoped) != ((imports - allocations) | set(renames.values())):
             raise ValueError('Incomplete LWJGL allocation rebinding: ' + name)
         inputs.append(scoped)
 
