@@ -22,6 +22,7 @@ inline constexpr int server_controls_panel=server_x+server_world_width+server_ga
 inline constexpr int server_control_x=server_controls_panel+server_inset;
 inline constexpr int server_control_width=settings_width-server_world_width-server_gap-2*server_inset;
 inline constexpr int server_version_y=432,server_version_height=108,server_action_height=92;
+inline constexpr int server_create_y=592,server_rename_y=680,server_edit_height=72;
 inline constexpr int server_action_y=server_bottom-server_inset-server_action_height;
 // Commands share the bounded UI mailbox. Expected page prevents stale clicks
 // from activating a different screen after an asynchronous transition.
@@ -35,6 +36,8 @@ inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide
  if(!modal)for(int i=0;i<(servers?4:3);i++)if(box(tx[i],52,widths[i],68))return {0,slot_tab(i,servers)};
  if(page==16){
   if(server_select&&box(server_control_x,server_version_y,server_control_width,server_version_height))return {3,0};
+  if(server_select&&box(server_control_x,server_create_y,server_control_width,server_edit_height))return {3,2};
+  if(server_select&&box(server_control_x,server_rename_y,server_control_width,server_edit_height))return {3,3};
   if(server_action&&box(server_control_x,server_action_y,server_control_width,server_action_height))return {3,1};
   return {};
  }

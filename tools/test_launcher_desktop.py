@@ -40,10 +40,10 @@ public class DesktopCheck {
   m.tick(0x800);ok(m.tick(0)[11].equals("16"));
   m.tick(0x800);ok(m.tick(0)[11].equals("2"));
   m.tick(click(2,0,3));ok(m.tick(0)[82].equals("26.3")&&m.tick(0)[85].equals("New world"));
-  m.tick(click(16,3,0));ok(m.tick(0)[93].equals("10")&&m.tick(0)[83].equals("5"));
+  m.tick(click(16,3,0));ok(m.tick(0)[93].equals("10")&&m.tick(0)[83].equals("1"));
   m.tick(0x40);m.tick(0x2000);ok(m.tick(0)[82].equals("26.3"));
   Path savedWorld=root.resolve("servers/26.2/world");Files.createDirectories(savedWorld);Files.createFile(savedWorld.resolve("level.dat"));
-  m.tick(0x4000);m.tick(click(10,3,1));ok(m.tick(0)[11].equals("16")&&m.tick(0)[82].equals("26.2")&&m.tick(0)[85].equals("Existing world"));
+  m.tick(0x4000);m.tick(click(10,3,0));ok(m.tick(0)[11].equals("16")&&m.tick(0)[82].equals("26.2")&&m.tick(0)[85].equals("Existing world"));
   m.tick(click(16,3,1));ok(m.tick(0)[83].equals("EULA"));m.tick(click(16,0,2));ok(m.tick(0)[11].equals("16"));
   m.tick(0x2000);ok(m.tick(0)[83].equals("SELECT"));m.tick(click(16,0,2));ok(m.tick(0)[11].equals("3"));
   m.tick(click(3,0,1));m.tick(click(2,3,4));ok(m.tick(0)[1].equals("OFF")&&!new ProsperoLibrary(root).settings().serverBeta);
@@ -108,6 +108,9 @@ int main(){
  assert(desktop_hit(2,settings_x,settings_top,4,10,0,false,false,false,false,false,4*settings_pitch).target==4);
  assert(desktop_hit(2,settings_x,settings_top+6*settings_pitch,4,10,0,false,false,false,false,false,4*settings_pitch).kind==-1);
  assert(desktop_hit(16,server_control_x,server_version_y,0,0).kind==3);
+ assert(desktop_hit(16,server_control_x,server_create_y,0,0).target==2);
+ assert(desktop_hit(16,server_control_x,server_rename_y,0,0).target==3);
+ assert(desktop_hit(16,server_control_x,server_create_y,0,0,0,false,false,false,false,true,0,false,true).kind==-1);
  assert(desktop_hit(16,server_control_x,server_action_y,0,0).target==1);
  assert(desktop_hit(16,server_control_x+server_control_width-1,server_action_y+server_action_height-1,0,0).target==1);
  assert(desktop_hit(16,server_control_x,server_action_y+server_action_height,0,0).kind==-1);

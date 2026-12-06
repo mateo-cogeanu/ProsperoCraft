@@ -119,11 +119,11 @@ final class ProsperoWeb implements AutoCloseable {
    if(method.equals("GET")&&path.equals("/server")){Object server=owner.server();require(server!=null,409,"Open the Servers tab on your PS5");respond(out,200,"application/json",new Gson().toJson(server),"");return;}
    if(method.equals("POST")&&path.matches("/server/(select|start|cancel|stop|return)")){
     require(length==0,400,"Unexpected body");require(owner.server()!=null,409,"Open the Servers tab on your PS5");
-    String version=headers.getOrDefault("x-server-version","");require(version.matches("[0-9.]{0,16}"),400,"Invalid server version");
+    String version=headers.getOrDefault("x-server-version","");require(version.matches("(?:[0-9.]{0,16}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"),400,"Invalid server version");
     owner.serverAction(path.substring(8),version,"yes".equals(headers.get("x-accept-eula")));
     respond(out,200,"application/json",new Gson().toJson(owner.server()),"");return;
    }
-   if(method.equals("POST")&&path.matches("/server/(command|settings)")){
+   if(method.equals("POST")&&path.matches("/server/(command|settings|create-instance|select-instance|rename-instance)")){
     require(length>0&&length<=4096,400,"Request body must be 1 to 4096 bytes");require(owner.server()!=null,409,"Open the Servers tab on your PS5");
     byte[] body=new byte[(int)length];int read=0;long until=clock.getAsLong()+5000;
     while(read<body.length){require(clock.getAsLong()<until,408,"Request timed out");int n=in.read(body,read,body.length-read);if(n<0)throw new Refused(400,"Request interrupted");read+=n;}

@@ -26,6 +26,11 @@ final class ProsperoDedicatedServer {
   return selected==null?fallback:Path.of(selected);
  }
  static Path home(Path base,Release release){return base.resolve("servers").resolve(release.version());}
+ static Path home(Path base,ProsperoLibrary.ServerInstance instance){
+  Path servers=base.resolve("servers");
+  return instance.legacy()?servers.resolve(instance.version()):servers.resolve("instances").resolve(instance.id());
+ }
+ static boolean validVersion(String version){return RELEASES.stream().anyMatch(r->r.version().equals(version));}
  static Release release(String version)throws IOException {
   return RELEASES.stream().filter(r->r.version().equals(version)).findFirst()
       .orElseThrow(()->new IOException("Choose a supported Vanilla server release."));
@@ -99,6 +104,7 @@ final class ProsperoDedicatedServer {
   return result;
  }
  static void saveSettings(Path home,Map<String,String> changes)throws IOException {
+  ProsperoDownloads.noLinks(home);
   if(changes.isEmpty()||changes.size()>EDITABLE.size())throw new IllegalArgumentException("No server settings to save");
   var valid=new LinkedHashMap<String,String>();
   for(var e:changes.entrySet()){if(!EDITABLE.contains(e.getKey()))throw new IllegalArgumentException("Unsupported server setting");valid.put(e.getKey(),validSetting(e.getKey(),e.getValue()));}

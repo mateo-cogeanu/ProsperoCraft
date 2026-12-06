@@ -12,7 +12,8 @@ public final class ProsperoLibrary {
  static final class Instance {String id=UUID.randomUUID().toString(),name,version,loader="vanilla";int icon;boolean ready,defaultContentPending;Instance(String n,String v,int i){name=clean(n);version=v;icon=i;}}
  static final class Favorite {String instance,kind,target,name;Favorite(String i,ProsperoDestinations.Entry e){instance=i;kind=e.kind();target=e.target();name=e.name();}}
  static final class Settings {String localPlayer="";boolean localProfile=false;int[] controllerKeys=ProsperoInput.DEFAULT.clone();int resolution=LOCKED_RESOLUTION,workers=4,theme=0,background=5,backgroundDefaultsRevision=0;boolean vibration=true,reducedMotion=false,snapshots=false,serverBeta=false,showIntro=true,showControls=true;}
- static final class State {int schema=1;ArrayList<Instance> instances=new ArrayList<>();Settings settings=new Settings();ArrayList<Favorite> favorites=new ArrayList<>();}
+ static record ServerInstance(String id,String name,String version){boolean legacy(){return id.equals(version);}}
+ static final class State {int schema=1;ArrayList<Instance> instances=new ArrayList<>();Settings settings=new Settings();ArrayList<Favorite> favorites=new ArrayList<>();ArrayList<ServerInstance> serverInstances=new ArrayList<>();String selectedServer="";}
  final Path root,legacy;private State state;
  private final Set<String> legacyInstances=java.util.concurrent.ConcurrentHashMap.newKeySet();
  ProsperoLibrary(Path root)throws Exception {this(root,null);}
@@ -49,6 +50,18 @@ public final class ProsperoLibrary {
   for(var f:state.favorites)if(f==null||f.instance==null||!f.instance.matches("[a-f0-9-]{36}")||!ProsperoDestinations.valid(f.kind==null?"":f.kind,f.target)||f.name==null||f.name.length()>80)throw new IOException();
   Set<String> ids=new HashSet<>();
   for(var i:state.instances){if(i==null||!i.id.matches("[a-f0-9-]{36}")||!ids.add(i.id)||!ProsperoVersions.valid(i.version)||i.icon<0||i.icon>=ICONS.length)throw new IOException();clean(i.name);if(i.loader==null)i.loader="vanilla";if(!Set.of("vanilla","fabric").contains(i.loader))throw new IOException();}
+  if(state.serverInstances==null)state.serverInstances=new ArrayList<>();
+  if(state.selectedServer==null)state.selectedServer="";
+  if(state.serverInstances.size()>64)throw new IOException("Too many server instances");
+  Set<String> serverIds=new HashSet<>();
+  for(var server:state.serverInstances){
+   if(server==null||!ProsperoDedicatedServer.validVersion(server.version())||server.id()==null||
+      (!server.legacy()&&!server.id().matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))||
+      !serverIds.add(server.id()))throw new IOException("Invalid server instance");
+   clean(server.name());
+  }
+  if(!state.selectedServer.isEmpty()&&!serverIds.contains(state.selectedServer)&&
+     !ProsperoDedicatedServer.validVersion(state.selectedServer))throw new IOException("Invalid server selection");
   if(state.settings.localPlayer==null)state.settings.localPlayer="";
   if(!state.settings.localPlayer.isEmpty())localPlayerName(state.settings.localPlayer);
   if(state.settings.localProfile&&state.settings.localPlayer.isEmpty())throw new IOException("Choose an offline username");
@@ -70,6 +83,55 @@ public final class ProsperoLibrary {
  }
  synchronized List<Instance> instances(){return List.copyOf(state.instances);}
  synchronized Settings settings(){return state.settings;}
+ synchronized List<ServerInstance> serverInstances(){
+  var profiles=new ArrayList<>(state.serverInstances);
+  Path base=ProsperoDedicatedServer.base(root);
+  for(var release:ProsperoDedicatedServer.RELEASES){
+   String version=release.version();Path home=ProsperoDedicatedServer.home(base,release);
+   if((Files.isDirectory(home,LinkOption.NOFOLLOW_LINKS)||version.equals(state.selectedServer))&&
+      profiles.stream().noneMatch(i->i.id().equals(version)))
+    profiles.add(new ServerInstance(version,"Vanilla "+version,version));
+  }
+  if(profiles.isEmpty()){
+   String version=ProsperoDedicatedServer.RELEASES.getFirst().version();
+   profiles.add(new ServerInstance(version,"Vanilla "+version,version));
+  }
+  return List.copyOf(profiles);
+ }
+ synchronized ServerInstance selectedServer(){
+  var profiles=serverInstances();
+  return profiles.stream().filter(i->i.id().equals(state.selectedServer)).findFirst().orElse(profiles.getFirst());
+ }
+ synchronized ServerInstance selectServer(String id,boolean includeLegacy)throws Exception {
+  var server=serverInstances().stream().filter(i->i.id().equals(id)).findFirst().orElse(null);
+  if(server==null&&includeLegacy&&ProsperoDedicatedServer.validVersion(id))server=new ServerInstance(id,"Vanilla "+id,id);
+  if(server==null)throw new IllegalArgumentException("Server instance is unavailable");
+  if(!id.equals(state.selectedServer)){
+   String previous=state.selectedServer;state.selectedServer=id;
+   try{save();}catch(Exception failure){state.selectedServer=previous;throw failure;}
+  }
+  return server;
+ }
+ synchronized void addServer(String name,String version)throws Exception {
+  if(!ProsperoDedicatedServer.validVersion(version))throw new IllegalArgumentException("Choose a supported Vanilla version");
+  saveServer(new ServerInstance(UUID.randomUUID().toString(),clean(name),version));
+ }
+ synchronized void renameServer(String name)throws Exception {
+  var server=selectedServer();
+  saveServer(new ServerInstance(server.id(),clean(name),server.version()));
+ }
+ private void saveServer(ServerInstance server)throws Exception {
+  var before=new ArrayList<>(state.serverInstances);String previous=state.selectedServer;
+  int at=0;
+  while(at<before.size()&&!before.get(at).id().equals(server.id()))at++;
+  if(at==before.size()){
+   if(before.size()>=64)throw new IllegalArgumentException("The server library is full");
+   state.serverInstances.add(server);
+  }else state.serverInstances.set(at,server);
+  state.selectedServer=server.id();
+  try{save();}catch(Exception failure){state.serverInstances=before;state.selectedServer=previous;throw failure;}
+ }
+
  synchronized Instance add(String name,String version,int icon)throws Exception {return add(name,version,icon,"vanilla");}
  synchronized Instance add(String name,String version,int icon,String loader)throws Exception {
   if(!Set.of("vanilla","fabric").contains(loader))throw new IOException("This loader is coming soon");

@@ -10,8 +10,17 @@ final class ProsperoWebPage {
 <section id="pair" class="panel pair-panel"><div class="eyebrow">Browser management</div><h1>Connect to ProsperoCraft</h1><p class="subtle">Enter the pairing code on your PS5. Keep the management screen open while you upload.</p><form id="pairForm"><label>Pairing code <input id="code" type="text" autocomplete="one-time-code" autocapitalize="characters" maxlength="7" required spellcheck="false" placeholder="A2E-34E"></label><button class="primary">Connect to PS5</button></form><small class="subtle">Use a trusted local network. Local HTTP is not encrypted.</small></section>
 <section id="manager" hidden><nav><a id="all-link" href="/">← All instances</a><span class="spacer"></span><button id="refresh">↻ Refresh</button><button id="revoke">Disconnect</button></nav><div id="home-heading"><div class="eyebrow" style="margin-top:32px">Your worlds. Your setup.</div><h1>Instances</h1><p class="subtle">Choose an instance. Add something new.</p></div><div id="instances" class="grid"></div>
 <section id="server" hidden><div class="eyebrow" style="margin-top:32px">Early beta</div><h1>Dedicated server</h1><p class="subtle">Start, watch and stop the Vanilla server on your PS5 from here. Keep ProsperoCraft open on the Servers tab.</p>
+<section class="panel"><div class="section-head"><h2>Server instances</h2></div>
+<label>Active instance <select id="srv-instance"></select></label>
+<details id="srv-instance-edit"><summary>Manage instances</summary>
+<form id="srv-create" class="settings-form"><label>New server name <input name="name" maxlength="40" required></label>
+<label>Minecraft version <select name="version" id="srv-create-version"></select></label>
+<div class="wide"><button class="primary">Create server instance</button></div></form>
+<form id="srv-rename" class="settings-form"><label>Rename active instance <input name="name" id="srv-rename-name" maxlength="40" required></label>
+<div class="wide"><button>Rename instance</button></div></form>
+</details></section>
 <div class="server-grid"><section class="panel"><div class="state"><span id="srv-dot" class="dot"></span><span id="srv-state">Server offline</span></div><h2 id="srv-title">Vanilla</h2><p id="srv-world" class="subtle"></p><p class="meta subtle"><span id="srv-players">No players online</span><span id="srv-uptime"></span></p><div class="eyebrow">Server address</div><div class="address-row"><p id="srv-address" class="address">Available when the server is online</p><button id="srv-copy" hidden>Copy</button></div><p class="subtle">Join from Minecraft Java on the same version: Multiplayer → Direct Connection.</p></section>
-<section class="panel server-actions"><h2>Controls</h2><label id="srv-version-row">Version <select id="srv-version"></select></label><small id="srv-download" class="subtle"></small><label id="srv-eula-row" class="check" hidden><input id="srv-eula" type="checkbox"><span>I have read and accept the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener noreferrer">Minecraft EULA</a></span></label><progress id="srv-progress" max="1000" value="0" hidden></progress><p id="srv-message" class="subtle"></p><button id="srv-action" class="primary">Start server</button></section></div>
+<section class="panel server-actions"><h2>Controls</h2><small id="srv-download" class="subtle"></small><label id="srv-eula-row" class="check" hidden><input id="srv-eula" type="checkbox"><span>I have read and accept the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener noreferrer">Minecraft EULA</a></span></label><progress id="srv-progress" max="1000" value="0" hidden></progress><p id="srv-message" class="subtle"></p><button id="srv-action" class="primary">Start server</button></section></div>
 <section id="srv-console-panel" class="panel" hidden><div class="section-head"><div><div class="eyebrow">Live</div><h2>Console</h2></div><span class="badge">Last 50 lines</span></div><div id="srv-console" class="console" role="log" aria-live="off"></div><form id="srv-command-form" class="console-input"><input id="srv-command" maxlength="200" autocomplete="off" spellcheck="false" placeholder="say Hello, list, whitelist add Steve…" aria-label="Server command"><button class="primary">Send</button></form><div class="chips"><button type="button" data-command="list">list</button><button type="button" data-command="save-all">save-all</button><button type="button" data-command="time set day">time set day</button><button type="button" data-command="weather clear">weather clear</button><button type="button" data-command="whitelist list">whitelist list</button></div><small class="subtle">Allowed: say, list, op, deop, whitelist, kick, ban, pardon, time, weather, difficulty, save-all, seed.</small></section>
 <section class="panel"><div class="section-head"><div><div class="eyebrow">server.properties</div><h2>Server settings</h2></div><span id="srv-settings-note" class="badge">Applies on next start</span></div><form id="srv-settings" class="settings-form"><label class="wide">Server name (MOTD) <input name="motd" maxlength="59"></label><label class="wide">World seed <input name="level-seed" maxlength="128" autocomplete="off" spellcheck="false" aria-describedby="srv-seed-help"><small id="srv-seed-help" class="subtle"></small></label><label>Max players <input name="max-players" type="number" min="1" max="20"></label><label>Difficulty <select name="difficulty"><option>peaceful</option><option>easy</option><option>normal</option><option>hard</option></select></label><label>Game mode <select name="gamemode"><option>survival</option><option>creative</option><option>adventure</option><option>spectator</option></select></label><label>View distance <input name="view-distance" type="number" min="3" max="12"></label><label>Simulation distance <input name="simulation-distance" type="number" min="3" max="12"></label><label class="check"><input name="pvp" type="checkbox"><span>PvP</span></label><label class="check"><input name="white-list" type="checkbox"><span>Whitelist only</span></label><div class="wide"><button id="srv-settings-save" class="primary">Save settings</button></div></form></section>
 <p class="subtle">Starting or stopping restarts ProsperoCraft on the PS5. When that happens, enter the new pairing code shown on the Servers tab.</p></section>
@@ -59,9 +68,20 @@ for(let b of document.querySelectorAll('[data-kind],#schematic-mod,#files'))b.di
 $('cancel').hidden=true;if(!retry.length)$('files').value='';await list()};
 let server=null,serverBusy=false;
 const serverLabels={SELECT:'Server offline',PREPARING:'Preparing server',STARTING:'Starting server',RUNNING:'Online on your network',STOPPING:'Saving world',STOPPED:'Server stopped',FAILED:'Server stopped with an error'};
-function renderServer(s){if(server?.version!==s.version)settingsDirty=false;server=s;$('srv-state').textContent=serverLabels[s.state]||s.state;$('srv-dot').className='dot'+(s.state==='RUNNING'?' on':'');$('srv-title').textContent='Vanilla '+s.version;$('srv-world').textContent=s.world;$('srv-address').textContent=s.state==='RUNNING'&&s.address?s.address:'Available when the server is online';
-let pick=$('srv-version');if(pick.options.length!==s.versions.length){pick.replaceChildren(...s.versions.map(v=>new Option(v,v)))}pick.value=s.version;pick.disabled=serverBusy;
-let setup=s.state==='SELECT';$('srv-version-row').hidden=!setup;$('srv-download').hidden=!setup;$('srv-download').textContent=s.download;$('srv-eula-row').hidden=!setup||s.eula;$('srv-progress').hidden=s.state!=='PREPARING';$('srv-progress').value=s.progress;$('srv-message').textContent=s.message||({RUNNING:'Players can join now. Save and stop saves the world first.',STARTING:'Loading the world. The first start can take longer.',STOPPING:'Saving the world. Keep ProsperoCraft open.',STOPPED:'The server shut down and saved its world.',FAILED:'The server stopped with an error. Check the reports.'}[s.state]||'');
+function renderServer(s){
+let switched=server?.instance!==s.instance;if(switched)settingsDirty=false;server=s;
+$('srv-state').textContent=serverLabels[s.state]||s.state;$('srv-dot').className='dot'+(s.state==='RUNNING'?' on':'');
+$('srv-title').textContent=s.name;$('srv-world').textContent='Vanilla '+s.version+' · '+s.world;
+$('srv-address').textContent=s.state==='RUNNING'&&s.address?s.address:'Available when the server is online';
+let pick=$('srv-instance'),versions=$('srv-create-version'),key=JSON.stringify(s.instances);
+if(pick.dataset.options!==key){pick.replaceChildren(...s.instances.map(i=>new Option(i.name+' · '+i.version,i.id)));pick.dataset.options=key}
+pick.value=s.instance;pick.disabled=!s.instancesEditable||serverBusy;
+if(!versions.options.length)versions.replaceChildren(...s.versions.map(v=>new Option(v,v)));
+let editable=s.instancesEditable&&!serverBusy;
+for(let id of ['srv-create','srv-rename'])for(let el of $(id).elements)el.disabled=!editable;
+$('srv-instance-edit').hidden=!s.instancesEditable;
+if(switched){$('srv-rename-name').value=s.name;$('srv-eula').checked=false;versions.value=s.version}
+let setup=s.state==='SELECT';$('srv-download').hidden=!setup;$('srv-download').textContent=s.download;$('srv-eula-row').hidden=!setup||s.eula;$('srv-progress').hidden=s.state!=='PREPARING';$('srv-progress').value=s.progress;$('srv-message').textContent=s.message||({RUNNING:'Players can join now. Save and stop saves the world first.',STARTING:'Loading the world. The first start can take longer.',STOPPING:'Saving the world. Keep ProsperoCraft open.',STOPPED:'The server shut down and saved its world.',FAILED:'The server stopped with an error. Check the reports.'}[s.state]||'');
 let action={SELECT:'Start server',PREPARING:'Cancel setup',RUNNING:'Save and stop',STOPPED:'Return to launcher',FAILED:'Return to launcher'}[s.state];$('srv-action').hidden=!action;$('srv-action').textContent=action||'';$('srv-action').disabled=serverBusy;
 let online=s.state==='RUNNING';$('srv-copy').hidden=!(online&&s.address);$('srv-players').textContent=online?(s.players.length+' / '+s.maxPlayers+' players'+(s.players.length?': '+s.players.join(', '):'')):'No players online';$('srv-uptime').textContent=online?'Up '+duration(s.uptime):'';
 $('srv-console-panel').hidden=!online;if(online&&s.consoleSerial!==consoleSerial){consoleSerial=s.consoleSerial;let box=$('srv-console'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<40;box.textContent=s.console.join('\\n');if(bottom)box.scrollTop=box.scrollHeight}
@@ -72,28 +92,45 @@ function duration(t){let h=Math.floor(t/3600),m=Math.floor(t%3600/60);return h?h
 $('srv-settings').addEventListener('input',()=>{settingsDirty=true});
 $('srv-settings').onsubmit=async e=>{
  e.preventDefault();if(!server||serverBusy)return;
- let values={version:server.version};
+ let values={version:server.version,instance:server.instance};
  for(let el of e.target.elements)if(el.name&&!el.disabled)values[el.name]=el.type==='checkbox'?String(el.checked):el.value;
  serverBusy=true;renderServer(server);
  try{let next=await api('/server/settings','POST',{'Content-Type':'application/json'},JSON.stringify(values));settingsDirty=false;renderServer(next);status('Server settings saved.')}
  catch(e){status(e.message)}
  finally{serverBusy=false;renderServer(server)}
 };
-$('srv-version').onchange=async e=>{
- if(!server||serverBusy)return;
- let version=e.target.value;
- if(settingsDirty&&!confirm('Switch versions and discard unsaved server settings?')){e.target.value=server.version;return}
+async function editServerInstance(action,values){
+ if(!server||serverBusy||!server.instancesEditable)return false;
  serverBusy=true;renderServer(server);
- try{renderServer(await api('/server/select','POST',{'X-Server-Version':version}))}
- catch(e){status(e.message)}
+ try{
+  renderServer(await api('/server/'+action+'-instance','POST',{'Content-Type':'application/json'},JSON.stringify(values)));
+  status(action==='create'?'Server instance created.':action==='rename'?'Server instance renamed.':'Server instance selected.');
+  return true;
+ }catch(e){status(e.message);return false}
  finally{serverBusy=false;renderServer(server)}
+}
+function canSwitchServer(){
+ return !settingsDirty||confirm('Switch instances and discard unsaved server settings?');
+}
+$('srv-instance').onchange=async e=>{
+ if(!canSwitchServer()){e.target.value=server.instance;return}
+ await editServerInstance('select',{id:e.target.value});
+};
+$('srv-create').onsubmit=async e=>{
+ e.preventDefault();if(!canSwitchServer())return;
+ let fields=e.target.elements;
+ if(await editServerInstance('create',{name:fields.name.value,version:fields.version.value}))fields.name.value='';
+};
+$('srv-rename').onsubmit=async e=>{
+ e.preventDefault();
+ await editServerInstance('rename',{id:server.instance,name:$('srv-rename-name').value});
 };
 async function sendCommand(text){if(!text)return;try{renderServer(await api('/server/command','POST',{'Content-Type':'text/plain'},text));status('Sent: '+text)}catch(e){status(e.message)}}
 $('srv-command-form').onsubmit=async e=>{e.preventDefault();let text=$('srv-command').value.trim();await sendCommand(text);$('srv-command').value=''};
 for(let chip of document.querySelectorAll('[data-command]'))chip.onclick=()=>sendCommand(chip.dataset.command);
 $('srv-copy').onclick=async()=>{let text=$('srv-address').textContent;try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(text);else{let area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();let ok=document.execCommand('copy');area.remove();if(!ok)throw Error()}status('Address copied: '+text)}catch(e){status('Copy failed. Select the address and copy it manually.')}};
-async function loadServer(){renderServer(await api('/server'))}
-$('srv-action').onclick=async()=>{if(!server||serverBusy)return;let op={SELECT:'start',PREPARING:'cancel',RUNNING:'stop',STOPPED:'return',FAILED:'return'}[server.state];if(!op)return;if(op==='start'&&settingsDirty){status('Save your server settings before starting.');return}if(op==='start'&&!server.eula&&!$('srv-eula').checked){status('Accept the Minecraft EULA first.');return}if(op==='stop'&&!confirm('Save the world and stop the server?'))return;serverBusy=true;$('srv-action').disabled=true;try{renderServer(await api('/server/'+op,'POST',{'X-Server-Version':$('srv-version').value||server.version,'X-Accept-Eula':$('srv-eula').checked?'yes':'no'}));status(op==='start'?'Starting. ProsperoCraft restarts into server mode; pair again with the new code.':op==='return'?'Returning to the launcher on your PS5.':'Request sent to your PS5.')}catch(e){status(e.message)}finally{serverBusy=false;if(server)renderServer(server)}};
+async function loadServer(){let previous=server,next=await api('/server');if(!serverBusy&&server===previous)renderServer(next)}
+$('srv-action').onclick=async()=>{if(!server||serverBusy)return;let op={SELECT:'start',PREPARING:'cancel',RUNNING:'stop',STOPPED:'return',FAILED:'return'}[server.state];if(!op)return;if(op==='start'&&settingsDirty){status('Save your server settings before starting.');return}if(op==='start'&&!server.eula&&!$('srv-eula').checked){status('Accept the Minecraft EULA first.');return}if(op==='stop'&&!confirm('Save the world and stop the server?'))return;serverBusy=true;$('srv-action').disabled=true;try{renderServer(await api('/server/'+op,'POST',{'X-Server-Version':server.instance,'X-Accept-Eula':$('srv-eula').checked?'yes':'no'}));status(op==='start'?'Starting. ProsperoCraft restarts into server mode; pair again with the new code.':op==='return'?'Returning to the launcher on your PS5.':'Request sent to your PS5.')}catch(e){status(e.message)}finally{serverBusy=false;if(server)renderServer(server)}};
 setInterval(async()=>{if(document.hidden||serverBusy||$('server').hidden||$('manager').hidden)return;try{await loadServer()}catch(e){status(e.message||'Disconnected. Pair again with the code on your PS5.')}},2000);
 setInterval(async()=>{if(document.hidden||working||$('manager').hidden)return;try{let next=await api('/api');theme(next.theme)}catch(e){status(e.message||'Disconnected')}},5000);refresh();
 </script></html>

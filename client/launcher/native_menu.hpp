@@ -447,15 +447,18 @@ inline void compose_content(Canvas& c) noexcept {
   c.rounded(left,369,12,12,6,ink(running?0xb6f2be:0x829b8e));
   label(c,left+28,355,state,27,running?0xb6f2be:0xc1d2c8);
   char world[64];std::snprintf(world,sizeof(world),"Vanilla %.16s",fields[82].data());
-  label(c,left,407,world,60);
-  label(c,left,488,fields[85].data(),27,0xa2beab);
+  title(c,left,407,fields[90].data(),56,left_width);
+  label(c,left,488,world,27,0xa2beab);
   c.rounded(left,550,left_width,2,1,ink(0x355346));
   label(c,left,580,"Server address",30,0xc7eed0);
   const bool address_available=running&&fields[84][0];
   c.rounded(left,632,left_width,95,20,ink(address_available?0x275442:0x17352a));
   if(address_available)label(c,left+27,653,fields[84].data(),42);
   else label(c,left+27,660,"Available when the server is online",30,0xa2beab);
-  wrap(c,left,759,"Join from Minecraft Java on the same version. Open Multiplayer, choose Direct Connection, and enter the address.",left_width,3,27);
+  wrap(c,left,759,ready?(fields[87][0]?fields[87].data():
+     "Each server instance has its own world and settings. Use Browser control to edit them."):
+     "Join from Minecraft Java on the same version. Open Multiplayer, choose Direct Connection, and enter the address.",left_width,3,27);
+  if(ready)label(c,left,859,fields[85].data(),25,0xa2beab);
   label(c,server_control_x,350,consent?"Minecraft EULA":ready?"Server setup":"Server controls",42);
   if(ready){
    if(row==0)selection(c,server_control_x,server_version_y,server_control_width,server_version_height);
@@ -466,11 +469,11 @@ inline void compose_content(Canvas& c) noexcept {
    c.rounded(server_control_x,server_version_y,server_control_width,server_version_height,20,ink(0x1e3c30));
    label(c,control_right-51,server_version_y+34,">",32,0xa9eab6);
 #endif
-   label(c,server_control_x+28,server_version_y+13,"Version",24,0x9cb9a7);
-   label(c,server_control_x+28,server_version_y+49,fields[82].data(),38);
-   title(c,server_control_x,571,fields[86].data(),28,server_control_width,0xc7eed0);
-   wrap(c,server_control_x,620,fields[87][0]?fields[87].data():
-       "Each version has its own world. Client instances are available again after you stop hosting.",server_control_width,4,27);
+   label(c,server_control_x+28,server_version_y+13,"Server instance",24,0x9cb9a7);
+   title(c,server_control_x+28,server_version_y+49,fields[90].data(),34,server_control_width-92);
+   title(c,server_control_x,551,fields[86].data(),25,server_control_width,0xc7eed0);
+   action(c,server_control_x,server_create_y,server_control_width,"New server instance",row==2,false,server_edit_height);
+   action(c,server_control_x,server_rename_y,server_control_width,"Rename server instance",row==3,false,server_edit_height);
   }else if(consent){
    wrap(c,server_control_x,445,"Read and accept the Minecraft EULA before starting this server.",server_control_width,3,27);
    title(c,server_control_x,552,"minecraft.net/eula",34,server_control_width,0xc7eed0);

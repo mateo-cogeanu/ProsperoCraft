@@ -139,13 +139,28 @@ namespace {
 bool resume_library=false,return_to_library=false;
 #ifdef PROSPERO_HOST_BETA
 static const char* hosting_version=nullptr;
-static const char* selected_host=nullptr;
+static char selected_host[48]{};
 static char host_work_option[256];
-static const char* host_version(const char* version) {
- if(!version)return nullptr;
+static const char* host_selection(const char* token,const char** instance) {
+ if(!token)return nullptr;
+ const char* colon=std::strchr(token,':');
+ const size_t size=colon?size_t(colon-token):std::strlen(token);
+ const char* version=nullptr;
  for(const char* known:{"26.3","26.2","26.1.2","26.1.1","26.1"})
-  if(std::strcmp(version,known)==0)return known;
- return nullptr;
+  if(std::strlen(known)==size&&std::strncmp(token,known,size)==0){version=known;break;}
+ if(!version)return nullptr;
+ *instance=nullptr;
+ if(colon){
+  const char* id=colon+1;
+  if(std::strlen(id)!=36)return nullptr;
+  for(size_t n=0;n<36;++n){
+   const char c=id[n];
+   if(n==8||n==13||n==18||n==23){if(c!='-')return nullptr;}
+   else if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return nullptr;
+  }
+  *instance=id;
+ }
+ return version;
 }
 #endif
 // One outer reference survives nested compiler begin/end calls. Restore the
@@ -692,9 +707,10 @@ void run_test(int i) {
     jmethodID selection=java_env->GetStaticMethodID(klass,"serverBoot","()Ljava/lang/String;");
     auto value=selection?static_cast<jstring>(java_env->CallStaticObjectMethod(klass,selection)):nullptr;
     if(value){
-     const char* version=java_env->GetStringUTFChars(value,nullptr);
-     selected_host=host_version(version);
-     if(version)java_env->ReleaseStringUTFChars(value,version);
+     const char* token=java_env->GetStringUTFChars(value,nullptr);
+     const char* instance=nullptr;
+     if(host_selection(token,&instance))std::snprintf(selected_host,sizeof(selected_host),"%s",token);
+     if(token)java_env->ReleaseStringUTFChars(value,token);
      java_env->DeleteLocalRef(value);
     }
    }
@@ -744,12 +760,19 @@ static void notify(const char* text) {
 int main(int argc,char** argv) {
  for(int i=0;i<argc;++i)if(argv[i]&&std::strcmp(argv[i],"--prospero-library")==0)resume_library=true;
 #ifdef PROSPERO_HOST_BETA
+ const char* hosting_instance=nullptr;
  for(int i=0;i+1<argc;++i)
-  if(argv[i]&&std::strcmp(argv[i],"--prospero-server")==0)hosting_version=host_version(argv[i+1]);
+  if(argv[i]&&std::strcmp(argv[i],"--prospero-server")==0){
+   hosting_version=host_selection(argv[i+1],&hosting_instance);
+   if(!hosting_version)return 1;
+  }
+ if(unsetenv("PROSPERO_SERVER_INSTANCE")!=0)return 1;
  if(hosting_version){
   const char* base=std::getenv("PROSPERO_STORAGE_BASE");
   if(!base)return 1;
-  int length=std::snprintf(host_work_option,sizeof(host_work_option),"-Duser.dir=%s/servers/%s",base,hosting_version);
+  if(hosting_instance&&setenv("PROSPERO_SERVER_INSTANCE",hosting_instance,1)!=0)return 1;
+  int length=std::snprintf(host_work_option,sizeof(host_work_option),"-Duser.dir=%s/servers/%s%s",base,
+                           hosting_instance?"instances/":"",hosting_instance?hosting_instance:hosting_version);
   if(length<0||size_t(length)>=sizeof(host_work_option)||setenv("PROSPERO_SERVER_VERSION",hosting_version,1)!=0)return 1;
   resume_library=true;
  }else if(unsetenv("PROSPERO_SERVER_VERSION")!=0)return 1;
@@ -854,7 +877,7 @@ int main(int argc,char** argv) {
   std::fflush(nullptr);
 #ifdef PROSPERO_HOST_BETA
   int rc;
-  if(selected_host){
+  if(selected_host[0]){
    const char* arguments[]={"--prospero-server",selected_host,nullptr};
    rc=sceSystemServiceLoadExec("/app0/eboot.bin",arguments);
   }else rc=prospero_session::restart_library();

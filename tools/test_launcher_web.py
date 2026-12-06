@@ -182,8 +182,28 @@ public class WebCheck {
   selected=(Map<?,?>)launcherOwner.server();ok(((Map<?,?>)selected.get("settings")).get("level-seed").equals("-12345"));
   launcherOwner.serverAction("select","26.3",false);
   selected=(Map<?,?>)launcherOwner.server();ok(((Map<?,?>)selected.get("settings")).get("level-seed").equals(""));
+  var serverLibrary=(ProsperoLibrary)libraryField.get(launcher);
+  Path oldHome=ProsperoDedicatedServer.home(root,ProsperoDedicatedServer.release("26.3"));
+  Files.createDirectories(oldHome.resolve("world"));Files.writeString(oldHome.resolve("world/level.dat"),"legacy world");
+  ok(serverLibrary.serverInstances().stream().anyMatch(i->i.id().equals("26.3")));
+  launcherOwner.serverRequest("create-instance","{\"name\":\"Survival\",\"version\":\"26.3\"}");
+  var survival=serverLibrary.selectedServer();Path survivalHome=ProsperoDedicatedServer.home(root,survival);
+  launcherOwner.serverRequest("settings","{\"instance\":\""+survival.id()+"\",\"level-seed\":\"12345\"}");
+  launcherOwner.serverRequest("create-instance","{\"name\":\"Creative\",\"version\":\"26.3\"}");
+  var creative=serverLibrary.selectedServer();Path creativeHome=ProsperoDedicatedServer.home(root,creative);
+  ok(!survivalHome.equals(creativeHome)&&!survivalHome.equals(oldHome)&&ProsperoDedicatedServer.settings(creativeHome).get("level-seed").isEmpty());
+  try{launcherOwner.serverRequest("settings","{\"instance\":\""+survival.id()+"\",\"motd\":\"wrong instance\"}");throw new AssertionError();}catch(ProsperoWeb.Refused expected){ok(expected.status==409);}
+  launcherOwner.serverRequest("rename-instance","{\"id\":\""+creative.id()+"\",\"name\":\"Creative Builds\"}");
+  var reopenedServerLibrary=new ProsperoLibrary(root);
+  ok(reopenedServerLibrary.selectedServer().id().equals(creative.id())&&reopenedServerLibrary.selectedServer().name().equals("Creative Builds"));
+  ok(reopenedServerLibrary.serverInstances().stream().anyMatch(i->i.equals(survival)&&ProsperoDedicatedServer.home(root,i).equals(survivalHome)));
+  ok(ProsperoDedicatedServer.settings(survivalHome).get("level-seed").equals("12345")&&Files.readString(oldHome.resolve("world/level.dat")).equals("legacy world"));
+  launcher.tick(0x10008000|16<<20|3<<16|2);ok(launcher.tick(0)[11].equals("10"));
+  launcher.tick(0x4000);ok(launcher.tick(0)[11].equals("6")&&launcher.tick(0)[106].equals("Server instance name"));
+  launcher.tick(0x8000);ok(launcher.tick(0)[11].equals("16")&&serverLibrary.serverInstances().size()>=4);
   var hostedField=ProsperoLauncher.class.getDeclaredField("hosted");hostedField.setAccessible(true);var fakeHosted=new ProsperoDedicatedServer.Session(root.resolve("servers/test"),ProsperoDedicatedServer.RELEASES.get(0));hostedField.set(launcher,fakeHosted);
   fakeHosted.status=ProsperoDedicatedServer.Session.Status.RUNNING;set(launcher,"page",16);ok(launcher.tick(0)[7].equals("Hold X  Save and stop")&&launcher.tick(0)[88].startsWith("Online  ·  0 / 8 players"));
+  try{launcherOwner.serverRequest("select-instance","{\"id\":\""+survival.id()+"\"}");throw new AssertionError();}catch(ProsperoWeb.Refused expected){ok(expected.status==409);}
   fakeHosted.status=ProsperoDedicatedServer.Session.Status.STOPPED;set(launcher,"page",16);ok(launcher.tick(0)[7].equals("X  Return to launcher")&&launcher.tick(0)[88].isEmpty());hostedField.set(launcher,null);set(launcher,"page",16);
   launcher.tick(0x400);ok(!launcher.tick(0)[11].equals("16")&&webField.get(launcher)==null);ok(served.stopped());
   System.out.println("PASS16GiB policy/10GiB sparse ZIP64 offsets/65537entries/malformed64bit metadata;129MiB resource+shader streaming with64MiB heap, dense pack directory, injected slow/deadline cleanup; real bounded HTTP/pair/session expiry/revoke/origin/traversal/formats/duplicates/staging/disconnect/locks/network changes/restarts/launcher lifecycle; shared themes current");
