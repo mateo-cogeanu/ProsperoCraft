@@ -26,20 +26,32 @@ public final class HelloLts {
    try (AutoCloseable owned = (AutoCloseable) callback) {
     long trampoline = (long) glfwCallback.getMethod("address").invoke(callback);
     if (trampoline == 0) throw new AssertionError("GLFW callback returned a null trampoline");
-    stage("Invoking the GLFW callback through the native trampoline");
-    String marker = "PS5 GLFW callback check";
-    ByteBuffer description = (ByteBuffer) memory.getMethod("memUTF8", CharSequence.class)
-        .invoke(null, marker);
+    Class<?> glfw = loader.loadClass("org.lwjgl.glfw.GLFW");
+    var setErrorCallback = glfw.getMethod("glfwSetErrorCallback",
+        loader.loadClass("org.lwjgl.glfw.GLFWErrorCallbackI"));
+    stage("Installing the Java GLFW error callback");
     try {
-     long pointer = (long) memory.getMethod("memAddress", ByteBuffer.class).invoke(null, description);
-     Class<?> jni = loader.loadClass("org.lwjgl.system.JNI");
-     jni.getMethod("invokePV", int.class, long.class, long.class)
-         .invoke(null, 0x00010001, pointer, trampoline);
-     if (!output.toString(java.nio.charset.StandardCharsets.UTF_8).contains(marker)) {
-      throw new AssertionError("GLFW callback did not receive the test description");
+     if (setErrorCallback.invoke(null, callback) != null) {
+      throw new AssertionError("GLFW callback was already installed at Java handoff");
+     }
+     stage("Invoking the GLFW callback through the native trampoline");
+     String marker = "PS5 GLFW callback check";
+     ByteBuffer description = (ByteBuffer) memory.getMethod("memUTF8", CharSequence.class)
+         .invoke(null, marker);
+     try {
+      long pointer = (long) memory.getMethod("memAddress", ByteBuffer.class).invoke(null, description);
+      Class<?> jni = loader.loadClass("org.lwjgl.system.JNI");
+      jni.getMethod("invokePV", int.class, long.class, long.class)
+          .invoke(null, 0x00010001, pointer, trampoline);
+      if (!output.toString(java.nio.charset.StandardCharsets.UTF_8).contains(marker)) {
+       throw new AssertionError("GLFW callback did not receive the test description");
+      }
+     } finally {
+      memory.getMethod("memFree", java.nio.Buffer.class).invoke(null, description);
      }
     } finally {
-     memory.getMethod("memFree", java.nio.Buffer.class).invoke(null, description);
+     stage("Unregistering the Java GLFW error callback");
+     setErrorCallback.invoke(null, (Object) null);
     }
     stage("Releasing the GLFW callback after native invocation");
    }

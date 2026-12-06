@@ -119,14 +119,6 @@ bool configure_fault_stack() {
      reinterpret_cast<uintptr_t>(__eh_frame_start));
  return true;
 }
-void glfw_error(int code, const char* description) {
- static unsigned count;
- if (logfile && __atomic_fetch_add(&count, 1, __ATOMIC_RELAXED) < 16) {
-  std::fprintf(logfile, "GLFW error 0x%x: %.256s\n", static_cast<unsigned>(code),
-               description ? description : "");
-  std::fflush(logfile);
- }
-}
 void JNICALL java_stage(JNIEnv*,jclass,jint index){
  const char*points[]={"JAVA: entered run", "JAVA: before Path.of", "JAVA: before writer open", "JAVA: writer opened", "JAVA: basics passed", "JAVA: before RuntimeMXBean", "JAVA: RuntimeMXBean passed", "JAVA: before LWJGL331", "JAVA: LWJGL331 passed", "JAVA: before original Main", "JAVA: before classpath manifest", "JAVA: verified manifest parsed", "JAVA: before game classloader", "JAVA: game classloader ready", "JAVA: original Main class initialized"};
  if(index==14)JVM_PS5SetExceptionTraceEnabled(true);
@@ -196,7 +188,7 @@ void run(int i){
   if(initialized){finish(i,-1710,"Already initialized; relaunch to repeat");return;}
   logfile=std::fopen("/download0/mc120-java17-bootstrap.log","a");
   if(!logfile){finish(i,errno?errno:-1711,"Cannot create private probe log");return;}
-  stage("ProsperoCraft1.20 Java17 bootstrap045; original Minecraft demo title-screen test");
+  stage("ProsperoCraft1.20 Java17 bootstrap046; original Minecraft demo title-screen test");
   stage(fault_stack_ready ? "Main stack capture configured" : "Main stack capture unavailable");
   std::fprintf(logfile, "Native entry addresses memcpy=%p memmove=%p memcmp=%p strlen=%p malloc=%p pthread_create=%p\n",
       reinterpret_cast<void*>(&std::memcpy), reinterpret_cast<void*>(&std::memmove),
@@ -232,7 +224,7 @@ void run(int i){
    {const_cast<char*>("-Djava.class.path=/app0/assets/java17/classes"),nullptr},
    {const_cast<char*>("-XX:-CreateCoredumpOnCrash"),nullptr},
    {const_cast<char*>("-XX:ErrorFile=/download0/java17-hs-error-%p.log"),nullptr},
-   {const_cast<char*>("-Xlog:class+init=info,gc=info:file=/download0/java17-startup-045-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
+   {const_cast<char*>("-Xlog:class+init=info,gc=info:file=/download0/java17-startup-046-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
    {const_cast<char*>("vfprintf"),reinterpret_cast<void*>(&print_vm)},
    {const_cast<char*>("exit"),reinterpret_cast<void*>(&exit_vm)},{const_cast<char*>("abort"),reinterpret_cast<void*>(&abort_vm)}
   };
@@ -260,7 +252,8 @@ void run(int i){
   if(handlers!=4){ps5shaderc_fault_end();finish(i,-1723,"Incomplete row3 fault recorder");return;}
   stage("Native display closed; preparing resident GLFW and Zink");
   prospero_graphics_init();
-  glfwSetErrorCallback(glfw_error);
+  // LWJGL 3.3.1 interprets any previous callback as a managed Java closure.
+  glfwSetErrorCallback(nullptr);
   glfwInitHint(0x00050003, 0x00060005); // GLFW_PLATFORM, GLFW_PLATFORM_NULL
   glfwInitVulkanLoader(vkGetInstanceProcAddr);
   const jint audio_version = setenv("ALSOFT_DRIVERS", "ps5", 1) == 0
@@ -297,7 +290,7 @@ bool update()noexcept{
 }
 void draw(Canvas&c)noexcept{
  c.gradient(color(16,28,42),color(8,13,22));
- c.label(100,65,"Minecraft1.20 / Java17 bootstrap - 01.000.045",54,color(235,243,250));
+ c.label(100,65,"Minecraft1.20 / Java17 bootstrap - 01.000.046",54,color(235,243,250));
  c.label(103,151,"Title screen test: row 3 launches Minecraft 1.20 in demo mode.",24,color(157,175,193));
  for(int i=0;i<4;++i){int y=245+i*125;
   if(selected==i)c.rounded(95,y-5,1730,106,20,color(101,170,215));
