@@ -80,13 +80,15 @@ def graphics_options(bindings, work, llvm, runtime, sdk):
     graphics = work / 'graphics-support.o'
     subprocess.run([str(llvm / 'bin/llvm-objcopy'), '--redefine-syms=' + str(renames),
                     str(inputs['graphics']), str(graphics)], check=True)
+    graphics, graphics_operators = scope_cpp_allocator(graphics, 'graphics', work, llvm, runtime, sdk)
     options = ['--staged-constructors', 'client_gpu=.data.rel.ro.clientgpu.init_array',
                '--staged-constructors', 'client_openal=.data.rel.ro.clientopenal.init_array',
                '--thread-atexit-provider', 'clientgpu_ps5___cxa_thread_atexit_impl',
-               '--link-object', str(graphics), '--link-object', str(inputs['sdl'])]
+               '--link-object', str(graphics), '--link-object', str(graphics_operators),
+               '--link-object', str(inputs['sdl'])]
     for group in ('ps5clientgpu', 'ps5glfw', 'ps5zink'):
         options += ['--library', f'{group}={inputs[group]}']
-    openal, operators = scope_openal_allocator(inputs['ps5openal'], work, llvm, runtime, sdk)
+    openal, operators = scope_cpp_allocator(inputs['ps5openal'], 'openal', work, llvm, runtime, sdk)
     options += ['--library', f'ps5openal={openal}', '--link-object', str(operators)]
     for name, path in inputs.items():
         if name.endswith('.so'):
@@ -94,11 +96,11 @@ def graphics_options(bindings, work, llvm, runtime, sdk):
     return options
 
 
-def scope_openal_allocator(original, work, llvm, runtime, sdk):
-    """Bind OpenAL's C++ new/delete pairs to its existing scoped allocator."""
+def scope_cpp_allocator(original, group, work, llvm, runtime, sdk):
+    """Keep scalar, array, aligned and nothrow new/delete within a native group."""
     llvm_bin = llvm / 'bin'
     source = runtime / '.tools/native-app/tooling/native/app_cpp_runtime.cpp'
-    compiled = work / 'openal-operators-original.o'
+    compiled = work / f'{group}-operators-original.o'
     subprocess.run([
         str(llvm_bin / 'clang++'), '-target', 'x86_64-sie-ps5',
         '-fvisibility-nodllstorageclass=default', '-isysroot', str(sdk),
@@ -117,21 +119,23 @@ def scope_openal_allocator(original, work, llvm, runtime, sdk):
                 if line.split() and line.split()[-1].startswith(('_Zn', '_Zd'))}
 
     defined = allocation_symbols('--defined-only', compiled)
-    required = allocation_symbols('--undefined-only', original)
-    if '_ZnamSt11align_val_t' not in required or not required <= defined:
-        raise ValueError('OpenAL allocation ABI changed; review paired new/delete')
-    renames = work / 'openal-operator-symbols.txt'
-    renames.write_text(''.join(f'{name} ps5openal_{name}\n'
+    required = allocation_symbols('--undefined-only', original) | allocation_symbols('--defined-only', original)
+    if not {'_Znwm', '_ZdlPvm'} <= defined or not required or not required <= defined:
+        raise ValueError(f'{group} allocation ABI changed; review paired new/delete')
+    prefix = f'ps5{group}_'
+    renames = work / f'{group}-operator-symbols.txt'
+    renames.write_text(''.join(f'{name} {prefix}{name}\n'
                                for name in sorted(defined | {'ps5ObserveOwnedAllocation'})))
     objcopy = str(llvm_bin / 'llvm-objcopy')
-    openal = work / 'openal-scoped.o'
-    operators = work / 'openal-operators.o'
-    for before, after in ((original, openal), (compiled, operators)):
+    scoped = work / f'{group}-scoped.o'
+    operators = work / f'{group}-operators.o'
+    for before, after in ((original, scoped), (compiled, operators)):
         subprocess.run([objcopy, '--redefine-syms=' + str(renames), str(before), str(after)],
                        check=True)
-    if allocation_symbols('--undefined-only', openal):
-        raise ValueError('An OpenAL allocation symbol still uses the process allocator')
-    return openal, operators
+    for flag in ('--undefined-only', '--defined-only'):
+        if allocation_symbols(flag, scoped):
+            raise ValueError(f'An allocation symbol in {group} still uses the process C++ ABI')
+    return scoped, operators
 
 
 def stage_openal_iostream(work, llvm, sdk):
