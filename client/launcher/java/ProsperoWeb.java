@@ -117,7 +117,7 @@ final class ProsperoWeb implements AutoCloseable {
    if(method.equals("POST")&&path.equals("/revoke")){session="";expires=0;respond(out,200,"application/json","{}","Set-Cookie: prospero=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0\r\n");return;}
    if(method.equals("GET")&&path.equals("/api")){respond(out,200,"application/json",new Gson().toJson(owner.snapshot()),"");return;}
    if(method.equals("GET")&&path.equals("/server")){Object server=owner.server();require(server!=null,409,"Open the Servers tab on your PS5");respond(out,200,"application/json",new Gson().toJson(server),"");return;}
-   if(method.equals("POST")&&path.matches("/server/(start|cancel|stop|return)")){
+   if(method.equals("POST")&&path.matches("/server/(select|start|cancel|stop|return)")){
     require(length==0,400,"Unexpected body");require(owner.server()!=null,409,"Open the Servers tab on your PS5");
     String version=headers.getOrDefault("x-server-version","");require(version.matches("[0-9.]{0,16}"),400,"Invalid server version");
     owner.serverAction(path.substring(8),version,"yes".equals(headers.get("x-accept-eula")));

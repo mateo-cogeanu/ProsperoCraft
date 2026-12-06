@@ -108,13 +108,14 @@ public class WebCheck {
   ok(request(hosting,"GET","/s","",new byte[0]).code==200&&request(hosting,"GET","/s","",new byte[0]).body.contains("Dedicated server"));ok(request(hosting,"GET","/server","",new byte[0]).code==401);ok(request(hosting,"POST","/server/stop","",new byte[0]).code==401);
   String hostAuth="Cookie: "+request(hosting,"POST","/pair","X-Pair-Code: "+hosting.pairing()+"\r\n",new byte[0]).cookie+"\r\n";
   ok(request(hosting,"GET","/server",hostAuth,new byte[0]).body.contains("SELECT"));
+  ok(request(hosting,"POST","/server/select",hostAuth+"X-Server-Version: 26.2\r\n",new byte[0]).code==200);
   ok(request(hosting,"POST","/server/start",hostAuth+"X-Server-Version: 26.3\r\n",new byte[0]).code==409);
   ok(request(hosting,"POST","/server/start",hostAuth+"X-Server-Version: 26.3\r\nX-Accept-Eula: yes\r\n",new byte[0]).code==200);
   ok(request(hosting,"POST","/server/start",hostAuth+"X-Server-Version: ../x\r\n",new byte[0]).code==400);
   ok(request(hosting,"POST","/server/explode",hostAuth,new byte[0]).code==404);ok(request(hosting,"POST","/server/stop",hostAuth,"x".getBytes()).code==400);
   ok(request(hosting,"POST","/server/stop","Cookie: prospero=forged\r\n",new byte[0]).code==401);
   try(Socket s=new Socket("127.0.0.1",hosting.port())){String h="127.0.0.1:"+hosting.port();s.getOutputStream().write(("POST /server/stop HTTP/1.1\r\nHost: "+h+"\r\nOrigin: http://evil.invalid\r\nX-Prospero-Request: 1\r\n"+hostAuth+"\r\n").getBytes());ok(new String(s.getInputStream().readAllBytes()).startsWith("HTTP/1.1 403"));}
-  ok(actions.equals(List.of("start:26.3:true")));hosting.close();ok(hosting.stopped());
+  ok(actions.equals(List.of("select:26.2:false","start:26.3:true")));hosting.close();ok(hosting.stopped());
   // Console/command/settings bodies through the real parser; bounded UTF-8 bodies only.
   var requests=new ArrayList<String>();
   var bodyOwner=new Owner(){public Object server(){return Map.of("state","RUNNING");}public void serverRequest(String action,String body){requests.add(action+"="+body);}};
@@ -133,6 +134,21 @@ public class WebCheck {
   ok(Files.readString(serverHome.resolve("server.properties")).contains("enable-rcon=false"));
   for(var bad:List.of(Map.of("max-players","0"),Map.of("max-players","21"),Map.of("difficulty","impossible"),Map.of("view-distance","40"),Map.of("motd","§cred"),Map.of("motd","a\nb"),Map.of("server-port","1"),Map.of("online-mode","false")))try{ProsperoDedicatedServer.saveSettings(serverHome,bad);throw new AssertionError(bad.toString());}catch(IllegalArgumentException expected){}
   ok(ProsperoDedicatedServer.settings(serverHome).equals(saved));
+  Path seedHome=root.resolve("servers/seed-test");
+  ok(ProsperoDedicatedServer.canSetSeed(seedHome)&&ProsperoDedicatedServer.settings(seedHome).get("level-seed").isEmpty());
+  for(String seed:List.of("-9223372036854775808","9223372036854775807","Café = friends","","Final seed")){
+   ProsperoDedicatedServer.saveSettings(seedHome,Map.of("level-seed",seed));
+   ok(ProsperoDedicatedServer.settings(seedHome).get("level-seed").equals(seed));
+  }
+  for(String bad:List.of("two\nlines","\tcontrol","x".repeat(129)))try{
+   ProsperoDedicatedServer.saveSettings(seedHome,Map.of("level-seed",bad));throw new AssertionError();
+  }catch(IllegalArgumentException expected){}
+  Path level=seedHome.resolve("world/level.dat");Files.createDirectories(level.getParent());Files.writeString(level,"existing world");
+  ok(!ProsperoDedicatedServer.canSetSeed(seedHome));
+  try{ProsperoDedicatedServer.saveSettings(seedHome,Map.of("level-seed","different","motd","also blocked"));throw new AssertionError();}catch(IllegalStateException expected){}
+  ok(ProsperoDedicatedServer.settings(seedHome).get("level-seed").equals("Final seed")&&Files.readString(level).equals("existing world"));
+  ProsperoDedicatedServer.saveSettings(seedHome,Map.of("motd","Still editable"));
+  ok(ProsperoDedicatedServer.settings(seedHome).get("motd").equals("Still editable"));
   Path legacy=root.resolve("servers/legacy");Files.createDirectories(legacy);Files.write(legacy.resolve("server.properties"),"motd=Café\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));ok(ProsperoDedicatedServer.settings(legacy).get("motd").equals("Café"));
   var session=new ProsperoDedicatedServer.Session(serverHome,ProsperoDedicatedServer.RELEASES.get(0));
   for(int n=0;n<60;n++)session.observe("[00:00:00] [Server thread/INFO]: line "+n);ok(session.console().size()==50&&session.console().get(0).endsWith("line 10")&&session.consoleSerial()==60);
@@ -159,6 +175,13 @@ public class WebCheck {
   try{launcherOwner.serverRequest("settings","{\"difficulty\":\"impossible\"}");throw new AssertionError();}catch(ProsperoWeb.Refused expected){ok(expected.status==400);}
   try{launcherOwner.serverRequest("settings","not json");throw new AssertionError();}catch(ProsperoWeb.Refused expected){ok(expected.status==400);}
   launcherOwner.serverRequest("settings","{\"max-players\":\"4\",\"gamemode\":\"creative\"}");var after=(Map<?,?>)((Map<?,?>)launcherOwner.server()).get("settings");ok(after.get("max-players").equals("4")&&after.get("gamemode").equals("creative"));
+  launcherOwner.serverAction("select","26.2",false);
+  var selected=(Map<?,?>)launcherOwner.server();ok(selected.get("version").equals("26.2")&&selected.get("seedEditable").equals(true));
+  try{launcherOwner.serverRequest("settings","{\"version\":\"26.3\",\"level-seed\":\"wrong world\"}");throw new AssertionError();}catch(ProsperoWeb.Refused expected){ok(expected.status==409);}
+  launcherOwner.serverRequest("settings","{\"version\":\"26.2\",\"level-seed\":\"-12345\"}");
+  selected=(Map<?,?>)launcherOwner.server();ok(((Map<?,?>)selected.get("settings")).get("level-seed").equals("-12345"));
+  launcherOwner.serverAction("select","26.3",false);
+  selected=(Map<?,?>)launcherOwner.server();ok(((Map<?,?>)selected.get("settings")).get("level-seed").equals(""));
   var hostedField=ProsperoLauncher.class.getDeclaredField("hosted");hostedField.setAccessible(true);var fakeHosted=new ProsperoDedicatedServer.Session(root.resolve("servers/test"),ProsperoDedicatedServer.RELEASES.get(0));hostedField.set(launcher,fakeHosted);
   fakeHosted.status=ProsperoDedicatedServer.Session.Status.RUNNING;set(launcher,"page",16);ok(launcher.tick(0)[7].equals("Hold X  Save and stop")&&launcher.tick(0)[88].startsWith("Online  ·  0 / 8 players"));
   fakeHosted.status=ProsperoDedicatedServer.Session.Status.STOPPED;set(launcher,"page",16);ok(launcher.tick(0)[7].equals("X  Return to launcher")&&launcher.tick(0)[88].isEmpty());hostedField.set(launcher,null);set(launcher,"page",16);

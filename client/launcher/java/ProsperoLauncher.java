@@ -78,7 +78,7 @@ public final class ProsperoLauncher {
   if(current.hosted!=null||!current.serverBoot.isEmpty())return new String[0];
   return current.arguments(null,null);
  }
- static boolean serverBeta(){return "01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION);}
+ static boolean serverBeta(){return "01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION);}
  private boolean serverTabVisible(){return serverBeta()&&(library.settings().serverBeta||hosted!=null||"01.000.303".equals(ProsperoBuild.VERSION));}
  private void settingsInput(int direction,boolean confirm)throws Exception {
   var settings=library.settings();
@@ -183,7 +183,7 @@ public final class ProsperoLauncher {
       !"01.000.298".equals(ProsperoBuild.VERSION) && !"01.000.299".equals(ProsperoBuild.VERSION) &&
       !"01.000.300".equals(ProsperoBuild.VERSION) && !"01.000.301".equals(ProsperoBuild.VERSION) &&
       !"01.000.302".equals(ProsperoBuild.VERSION) && !"01.000.303".equals(ProsperoBuild.VERSION) &&
-      !"01.000.304".equals(ProsperoBuild.VERSION)&&!"01.000.305".equals(ProsperoBuild.VERSION)&&!"01.000.306".equals(ProsperoBuild.VERSION)&&!"01.000.307".equals(ProsperoBuild.VERSION)&&!"01.000.308".equals(ProsperoBuild.VERSION)) return false;
+      !"01.000.304".equals(ProsperoBuild.VERSION)&&!"01.000.305".equals(ProsperoBuild.VERSION)&&!"01.000.306".equals(ProsperoBuild.VERSION)&&!"01.000.307".equals(ProsperoBuild.VERSION)&&!"01.000.308".equals(ProsperoBuild.VERSION)&&!"01.000.309".equals(ProsperoBuild.VERSION)&&!"01.000.310".equals(ProsperoBuild.VERSION)) return false;
   return selectedLegacy121();
  }
  static boolean selectedLegacy121(){
@@ -195,7 +195,7 @@ public final class ProsperoLauncher {
   return ("01.000.282".equals(ProsperoBuild.VERSION)||"01.000.283".equals(ProsperoBuild.VERSION)
       ||"01.000.284".equals(ProsperoBuild.VERSION)||"01.000.285".equals(ProsperoBuild.VERSION)
         ||"01.000.286".equals(ProsperoBuild.VERSION)||"01.000.287".equals(ProsperoBuild.VERSION)||"01.000.288".equals(ProsperoBuild.VERSION)
-        ||"01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION))
+        ||"01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION))
       &&"26.3".equals(current.detail.version)&&"fabric".equals(current.detail.loader);
  }
  static boolean observeFabric263Stalls(){
@@ -395,6 +395,7 @@ public final class ProsperoLauncher {
   result.put("console",hosted==null?List.of():hosted.console());
   result.put("consoleSerial",hosted==null?0:hosted.consoleSerial());
   try{result.put("settings",ProsperoDedicatedServer.settings(home));}catch(java.io.IOException unreadable){result.put("settings",Map.of());}
+  result.put("seedEditable",ProsperoDedicatedServer.canSetSeed(home));
   result.put("settingsEditable",!serverPreparing&&(hosted==null||hosted.finished()));
   return result;
  }
@@ -409,6 +410,9 @@ public final class ProsperoLauncher {
     var json=com.google.gson.JsonParser.parseString(body);
     if(!json.isJsonObject())throw new ProsperoWeb.Refused(400,"Invalid settings");
     for(var e:json.getAsJsonObject().entrySet()){if(!e.getValue().isJsonPrimitive())throw new ProsperoWeb.Refused(400,"Invalid settings");changes.put(e.getKey(),e.getValue().getAsString());}
+    String version=changes.remove("version");
+    if(version!=null&&!ProsperoDedicatedServer.RELEASES.get(serverRelease).version().equals(version))
+     throw new ProsperoWeb.Refused(409,"Server version changed. Check the settings and try again.");
     ProsperoDedicatedServer.saveSettings(serverHome(),changes);
     serverMessage="Server settings saved. They apply the next time the server starts.";
    }else throw new ProsperoWeb.Refused(404,"Unknown server action");
@@ -422,12 +426,13 @@ public final class ProsperoLauncher {
  static String uptime(long seconds){long h=seconds/3600,m=seconds%3600/60;return h>0?h+"h "+m+"m":m>0?m+"m":"under a minute";}
  private void remoteServer(String action,String version,boolean acceptEula)throws Exception {
   switch(action){
-   case "start"->{
+   case "select","start"->{
     if(hosted!=null||serverPreparing)throw new ProsperoWeb.Refused(409,"The server is already starting or running");
     if(page!=16||busy)throw new ProsperoWeb.Refused(409,"Finish the current step on your PS5 first");
     int index=-1;for(int n=0;n<ProsperoDedicatedServer.RELEASES.size();n++)if(ProsperoDedicatedServer.RELEASES.get(n).version().equals(version))index=n;
     if(index<0)throw new ProsperoWeb.Refused(400,"Choose a supported Vanilla server release");
     serverRelease=index;serverMessage="";
+    if(action.equals("select"))break;
     boolean accepted=ProsperoDedicatedServer.accepted(serverHome());
     if(!accepted&&!acceptEula)throw new ProsperoWeb.Refused(409,"Read and accept the Minecraft EULA first");
     serverConsent=false;prepareServer(!accepted);

@@ -69,8 +69,10 @@ final class ProsperoDedicatedServer {
   return options;
  }
  /** Browser-editable server.properties keys, validated; applied on the next start. */
- static final List<String> EDITABLE=List.of("motd","max-players","difficulty","gamemode","view-distance","simulation-distance","pvp","white-list");
+ static final List<String> EDITABLE=List.of("motd","max-players","difficulty","gamemode","view-distance","simulation-distance","pvp","white-list","level-seed");
  static String validSetting(String key,String value){
+  if("level-seed".equals(key)&&(value!=null&&(value.length()>128||value.codePoints().anyMatch(Character::isISOControl))))
+   throw new IllegalArgumentException("Use a seed of up to 128 characters on one line");
   String v=value==null?"":value.strip();
   boolean ok=switch(key){
    case "motd"->v.length()<=59&&v.codePoints().allMatch(c->c>=32&&c!=127&&c!=0xa7&&!Character.isISOControl(c));
@@ -78,17 +80,21 @@ final class ProsperoDedicatedServer {
    case "view-distance","simulation-distance"->v.matches("[0-9]{1,2}")&&Integer.parseInt(v)>=3&&Integer.parseInt(v)<=12;
    case "difficulty"->List.of("peaceful","easy","normal","hard").contains(v);
    case "gamemode"->List.of("survival","creative","adventure","spectator").contains(v);
+   case "level-seed"->true;
    case "pvp","white-list"->v.equals("true")||v.equals("false");
    default->false;
   };
   if(!ok)throw new IllegalArgumentException("Invalid value for "+key);
   return v;
  }
+ static boolean canSetSeed(Path home){
+  return Files.notExists(home.resolve("world"),LinkOption.NOFOLLOW_LINKS);
+ }
  static Map<String,String> settings(Path home)throws IOException {
   Path file=home.resolve("server.properties");ProsperoDownloads.noLinks(file);
   var options=Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)&&Files.size(file)<=65536?loadProperties(file):new Properties();
   var result=new LinkedHashMap<String,String>();
-  var fallback=Map.of("motd","ProsperoCraft Vanilla Server","max-players","8","difficulty","easy","gamemode","survival","view-distance","6","simulation-distance","4","pvp","true","white-list","false");
+  var fallback=Map.of("motd","ProsperoCraft Vanilla Server","max-players","8","difficulty","easy","gamemode","survival","view-distance","6","simulation-distance","4","pvp","true","white-list","false","level-seed","");
   for(String key:EDITABLE){String value=options.getProperty(key,fallback.get(key));try{result.put(key,validSetting(key,value));}catch(IllegalArgumentException invalid){result.put(key,fallback.get(key));}}
   return result;
  }
@@ -96,6 +102,8 @@ final class ProsperoDedicatedServer {
   if(changes.isEmpty()||changes.size()>EDITABLE.size())throw new IllegalArgumentException("No server settings to save");
   var valid=new LinkedHashMap<String,String>();
   for(var e:changes.entrySet()){if(!EDITABLE.contains(e.getKey()))throw new IllegalArgumentException("Unsupported server setting");valid.put(e.getKey(),validSetting(e.getKey(),e.getValue()));}
+  if(valid.containsKey("level-seed")&&!canSetSeed(home))
+   throw new IllegalStateException("The seed can only be set before the world is created");
   Files.createDirectories(home);defaults(home);
   Path file=home.resolve("server.properties");
   if(Files.size(file)>65536)throw new IOException("Server settings file is too large");
