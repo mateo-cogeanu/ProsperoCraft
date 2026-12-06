@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.InvocationTargetException;
@@ -14,6 +16,37 @@ public final class HelloLts {
  private static native int nativeMultiply(int a,int b);
  private static PrintWriter log;
  private static void stage(String value) { log.println(value); log.flush(); }
+
+ private static void checkGlfwCallback(ClassLoader loader, Class<?> memory) throws Exception {
+  stage("Allocating a real LWJGL 3.3.1 GLFW error callback");
+  var output = new ByteArrayOutputStream();
+  try (var stream = new PrintStream(output, false, java.nio.charset.StandardCharsets.UTF_8)) {
+   Class<?> glfwCallback = loader.loadClass("org.lwjgl.glfw.GLFWErrorCallback");
+   Object callback = glfwCallback.getMethod("createPrint", PrintStream.class).invoke(null, stream);
+   try (AutoCloseable owned = (AutoCloseable) callback) {
+    long trampoline = (long) glfwCallback.getMethod("address").invoke(callback);
+    if (trampoline == 0) throw new AssertionError("GLFW callback returned a null trampoline");
+    stage("Invoking the GLFW callback through the native trampoline");
+    String marker = "PS5 GLFW callback check";
+    ByteBuffer description = (ByteBuffer) memory.getMethod("memUTF8", CharSequence.class)
+        .invoke(null, marker);
+    try {
+     long pointer = (long) memory.getMethod("memAddress", ByteBuffer.class).invoke(null, description);
+     Class<?> jni = loader.loadClass("org.lwjgl.system.JNI");
+     jni.getMethod("invokePV", int.class, long.class, long.class)
+         .invoke(null, 0x00010001, pointer, trampoline);
+     if (!output.toString(java.nio.charset.StandardCharsets.UTF_8).contains(marker)) {
+      throw new AssertionError("GLFW callback did not receive the test description");
+     }
+    } finally {
+     memory.getMethod("memFree", java.nio.Buffer.class).invoke(null, description);
+    }
+    stage("Releasing the GLFW callback after native invocation");
+   }
+  }
+  stage("Actual LWJGL331 GLFW callback round trip passed");
+ }
+
  // Only report bounded code locations. Exception messages and source paths stay out of the log.
  private static void reportFailure(String phase, Throwable failure) {
   for (int depth = 0; failure != null && depth < 5; depth++) {
@@ -168,6 +201,7 @@ public final class HelloLts {
      finally { memory.getMethod("memFree",java.nio.Buffer.class).invoke(null,buffer); }
      nativeStage(8);
      stage("Actual331 native allocation/read/write/free passed");
+     checkGlfwCallback(loader, memory);
     } else stage("HOST ONLY: native PS5 binding skipped explicitly");
     nativeStage(9);
     if (Boolean.getBoolean("ps5.mc17.hostEntryOnly")) {
