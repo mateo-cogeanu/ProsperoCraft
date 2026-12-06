@@ -29,6 +29,7 @@ extern "C" void glfwInitHint(int, int);
 extern "C" void glfwInitVulkanLoader(VulkanLoader);
 extern "C" void (*vkGetInstanceProcAddr(VkInstance_T*, const char*))();
 extern "C" void prospero_graphics_init();
+extern "C" int client_wsi_videoout_prepare();
 extern "C" int clientgpu_present_worker_preinit();
 extern "C" int clientgpu_mutex_preinit();
 extern "C" int clientgpu_condition_preinit();
@@ -189,6 +190,11 @@ void exit_vm(int n) {
   std::fprintf(logfile, "VM exit status %d\n", n);
   std::fflush(logfile);
  }
+ if (n != 0) {
+  char message[128];
+  std::snprintf(message, sizeof(message), "Minecraft exited with status %d. Probe logs saved.", n);
+  notify_result(message);
+ }
  const int result = sceSystemServiceLoadExec("exit", nullptr);
  if (logfile) {
   std::fprintf(logfile, "PS5 title exit returned 0x%08x; close the title manually\n",
@@ -206,7 +212,7 @@ void run(int i){
   if(initialized){finish(i,-1710,"Already initialized; relaunch to repeat");return;}
   logfile=std::fopen("/download0/mc120-java17-bootstrap.log","a");
   if(!logfile){finish(i,errno?errno:-1711,"Cannot create private probe log");return;}
-  stage("ProsperoCraft1.20 Java17 bootstrap048; original Minecraft demo title-screen test");
+  stage("ProsperoCraft1.20 Java17 bootstrap049; original Minecraft demo title-screen test");
   stage(fault_stack_ready ? "Main stack capture configured" : "Main stack capture unavailable");
   std::fprintf(logfile, "Native entry addresses memcpy=%p memmove=%p memcmp=%p strlen=%p malloc=%p pthread_create=%p\n",
       reinterpret_cast<void*>(&std::memcpy), reinterpret_cast<void*>(&std::memmove),
@@ -215,7 +221,6 @@ void run(int i){
   std::fflush(logfile);
   for(auto*p=__jvm_init_array_start;p!=__jvm_init_array_end;++p)if(*p)(*p)();
   int graphics_result = prepare_graphics();
-  if (graphics_result == 0) graphics_result = prepare_glfw();
   initialized = graphics_result == 0;
   if (initialized) prepare_audio_output();
   finish(i, graphics_result, initialized ? "Core constructors and graphics reserves ready"
@@ -226,6 +231,17 @@ void run(int i){
  if(i==1){
   if(attempted){finish(i,-1713,"VM creation already attempted; relaunch");return;}
   attempted=true;
+  stage("Preview display released; opening VideoOut for Zink before Java");
+  prospero_graphics_init();
+  int display_result = client_wsi_videoout_prepare();
+  if (display_result < 0) {
+   // The WSI owner permits one retry after two seconds, before any buffers exist.
+   (void)sceKernelUsleep(2100000);
+   display_result = client_wsi_videoout_prepare();
+  }
+  if(display_result<0){finish(i,display_result,"Zink VideoOut open failed");return;}
+  const int glfw_result = prepare_glfw();
+  if(glfw_result!=0){finish(i,glfw_result,"Pre-JVM GLFW initialization failed");return;}
   FILE*f=std::fopen("/app0/assets/java17/lib/modules","rb");unsigned char magic[4]{};
   size_t n=f?std::fread(magic,1,4,f):0;if(f)std::fclose(f);
   if(n!=4||magic[0]!=0xda||magic[1]!=0xda||magic[2]!=0xfe||magic[3]!=0xca){finish(i,-1714,"Packaged Java17 image preflight failed");return;}
@@ -243,7 +259,7 @@ void run(int i){
    {const_cast<char*>("-Djava.class.path=/app0/assets/java17/classes"),nullptr},
    {const_cast<char*>("-XX:-CreateCoredumpOnCrash"),nullptr},
    {const_cast<char*>("-XX:ErrorFile=/download0/java17-hs-error-%p.log"),nullptr},
-   {const_cast<char*>("-Xlog:class+init=info,gc=info:file=/download0/java17-startup-048-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
+   {const_cast<char*>("-Xlog:class+init=info,gc=info:file=/download0/java17-startup-049-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
    {const_cast<char*>("vfprintf"),reinterpret_cast<void*>(&print_vm)},
    {const_cast<char*>("exit"),reinterpret_cast<void*>(&exit_vm)},{const_cast<char*>("abort"),reinterpret_cast<void*>(&abort_vm)}
   };
@@ -269,8 +285,6 @@ void run(int i){
   stage("Installing row3 fault scope and entering JNI consumer checks");
   int handlers=ps5shaderc_fault_begin();
   if(handlers!=4){ps5shaderc_fault_end();finish(i,-1723,"Incomplete row3 fault recorder");return;}
-  stage("Native display closed; preparing resident GLFW and Zink");
-  prospero_graphics_init();
   const jint audio_version = setenv("ALSOFT_DRIVERS", "ps5", 1) == 0
       ? ps5_ps5openal_JNI_OnLoad(vm, nullptr) : JNI_ERR;
   int rc = audio_version == JNI_VERSION_1_8
@@ -286,7 +300,7 @@ void run(int i){
  finish(i,rc,"DestroyJavaVM returned; relaunch for another VM");
 }
 bool update()noexcept{
-  if(pending==2)return false; // Row 3 runs after run_ui_until releases VideoOut.
+ if(pending==1)return false; // Java and the game start after the preview releases VideoOut.
  if(pending>=0){int i=pending;pending=-1;run(i);return true;}
  if(pad<0)return false;
  PadSample samples[64]{};int count=scePadRead(pad,samples,64);
@@ -298,23 +312,23 @@ bool update()noexcept{
   if(pressed&0x10){selected=(selected+3)%4;changed=true;}
   if(pressed&0x40){selected=(selected+1)%4;changed=true;}
   if((pressed&0x4000)&&status[selected]==0
-     && selected<3 && (selected==0||status[selected-1]==1)
+     && selected<2 && (selected==0||status[0]==1)
    ){status[selected]=2;pending=selected;return true;}
  }
  return changed;
 }
 void draw(Canvas&c)noexcept{
  c.gradient(color(16,28,42),color(8,13,22));
- c.label(100,65,"Minecraft1.20 / Java17 bootstrap - 01.000.048",54,color(235,243,250));
- c.label(103,151,"Title screen test: row 3 launches Minecraft 1.20 in demo mode.",24,color(157,175,193));
+ c.label(100,65,"Minecraft1.20 / Java17 bootstrap - 01.000.049",54,color(235,243,250));
+ c.label(103,151,"Title screen test: row 2 hands the display to Minecraft 1.20.",24,color(157,175,193));
  for(int i=0;i<4;++i){int y=245+i*125;
   if(selected==i)c.rounded(95,y-5,1730,106,20,color(101,170,215));
   c.rounded(100,y,1720,96,18,color(26,38,54));
   c.label(126,y+12,names[i],30,color(235,243,250));
-  c.label(126,y+57,details[i][0]?details[i]:"D-pad to select, X to run",20,color(157,175,193));
+  c.label(126,y+57,details[i][0]?details[i]:(i<2?"D-pad to select, X to run":"Runs automatically"),20,color(157,175,193));
   c.label(1650,y+26,status[i]==1?"PASS":status[i]<0?"FAIL":status[i]==2?"RUN":"--",24,status[i]==1?color(100,219,160):color(235,191,115));
  }
- c.label(103,837,"Run rows 1 through 3. Wait for the Minecraft title screen.",25,color(157,175,193));
+ c.label(103,837,"Run row 1, then row 2. Wait for the Minecraft title screen.",25,color(157,175,193));
  c.label(103,897,"Reports: download0/mc120-java17-bootstrap.log and java17-vm-trace.log",22,color(157,175,193));
  c.label(103,967,"If a stage hangs or crashes: close with PS, reopen, and report the stage.",22,color(157,175,193));
 }
@@ -345,7 +359,7 @@ int main(){
 
  sceUserServiceInitialize(nullptr);int user=-1;
  if(sceUserServiceGetInitialUser(&user)>=0&&scePadInit()>=0)pad=scePadOpen(user,0,0,nullptr);
- const bool released = ps5::demo::run_ui_until(draw,update,[]() noexcept { return pending==2; },
+ const bool released = ps5::demo::run_ui_until(draw,update,[]() noexcept { return pending==1; },
                                                "Java 17 graphics handoff ready");
  if (!released) {
   stage("FAIL: native VideoOut cleanup; Java graphics was not started");
@@ -353,8 +367,12 @@ int main(){
   for (;;) sleep(1);
  }
  if (pad >= 0) { scePadClose(pad); pad=-1; }
- run(2);
- run(3);
+ notify_result("Starting Java 17 and Minecraft 1.20. Please wait.");
+ run(1);
+ if (status[1] == 1) {
+  run(2);
+  run(3);
+ }
  // An adopted port belongs to OpenAL. Close only an unclaimed reservation.
  if (client_ps5_audio_early_port >= 0) {
   (void)sceAudioOutClose(client_ps5_audio_early_port);
@@ -362,6 +380,8 @@ int main(){
  }
  const bool passed = status[2] == 1 && status[3] == 1;
  stage(passed ? "Minecraft returned and JVM shut down" : "FAIL: Minecraft launch or VM shutdown");
- notify_result(passed ? "Minecraft demo ended." : "Minecraft demo failed. Logs are ready.");
- ps5::demo::run(draw, passed ? "Minecraft demo ended" : "Minecraft demo failed");
+ notify_result(status[1] != 1 ? details[1] :
+               passed ? "Minecraft demo ended." : "Minecraft demo failed. Logs are ready.");
+ // The Mesa WSI owner retains VideoOut for this process. Keep logs mounted.
+ for (;;) sleep(1);
 }
