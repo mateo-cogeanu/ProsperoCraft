@@ -26,7 +26,6 @@ cpu=cpu[:start]+'    std::memcpy(destination,source,frame_bytes);'+cpu[end:]
 source=(ROOT/'build/launcher-preview/preview.cpp').read_text()
 source=source.replace(str(runtime/'native/renderer/demo_renderer.cpp'),str(work/'videoout_host.cpp'))
 source=source.replace('#include "'+str(ROOT/'client/launcher/native_menu.hpp')+'"', '#define PROSPERO_TOOLKIT 1\n#define PROSPERO_TOOLKIT_FONT_DIR "'+str(KIT/'assets/fonts')+'"\n#include "'+str(ROOT/'client/launcher/native_menu.hpp')+'"\nnamespace prospero_menu {void initialize_toolkit_graphics(){}}')
-source=source.replace('int prospero_hid_open', 'int scePadSetLightBar(std::int32_t,const void*){return 0;}\nint scePadResetLightBar(std::int32_t){return 0;}\nint prospero_hid_open',1)
 source=source.replace('output=std::string(argv[1])+"/"+scene+".ppm";prospero_menu::focus={};', 'output=std::string(argv[1])+"/"+scene+".ppm";prospero_menu::focus={};for(int settle=0;settle<60;settle++){prospero_ui::surface->list.clear();prospero_ui::Canvas canvas;prospero_menu::compose(canvas);}')
 source=source.replace('snprintf(prospero_menu::fields[at+3].data(),512,"READY");', 'snprintf(prospero_menu::fields[at+3].data(),512,"%s",i==4?"COMING SOON":i==3?"DEV TEST":"");')
 source=source.replace('snprintf(prospero_menu::fields[13].data(),512,"6");', 'snprintf(prospero_menu::fields[13].data(),512,"6");snprintf(prospero_menu::fields[30].data(),512,"OFF");snprintf(prospero_menu::fields[73].data(),512,"TEMP GAMETEST");')
@@ -114,6 +113,13 @@ source=source.replace(' assert(ps5::demo::run_ui_until(animation_check,update,st
 page_preview=r'''
   auto save_scene=[&](const char* name){assert(prospero_ui::surface->render());auto* px=static_cast<const unsigned char*>(prospero_ui::surface->pixels);std::ofstream f(std::string(argv[1])+"/"+name+".ppm",std::ios::binary);f<<"P6\n1920 1080\n255\n";for(int i=0;i<1920*1080;i++)f.write(reinterpret_cast<const char*>(px+i*4),3);};
   auto field=[&](int n,const char* value){snprintf(prospero_menu::fields[n].data(),prospero_menu::fields[n].size(),"%s",value);};
+  field(11,"12");field(15,"6");field(82,"Mods");field(83,"31");field(84,"0");
+  field(103,"INSTALLED");field(124,"All mods");field(92,"Search installed…");field(2,"Installed in this instance.");
+  const char* installed_names[]={"Sodium","Fabric API","Controlify","Lithium","Mod Menu","Iris","Vitrail","Cobblemon","Cloth Config","YACL","FerriteCore","Entity Culling"};
+  for(int n=0;n<12;n++)field(111+n,((n==3?"[D] ":"[I] ")+std::string(installed_names[n])).c_str());
+  field(93,"8");field(123,"LIST");settle_preview();save_scene("installed-list");
+  field(93,"12");field(123,"GRID");settle_preview();save_scene("installed-grid");
+  field(103,"");field(123,"");field(124,"");field(11,"0");
   field(8,"PREPARING");field(2,"Scanning your library");field(7,"CIRCLE  Pause and use original library");
   field(21,"");field(30,"ON");settle_preview();save_scene("library-scanning");
   field(2,"Moving your library");field(20,"630");field(21,"MEASURED");field(104,"1");

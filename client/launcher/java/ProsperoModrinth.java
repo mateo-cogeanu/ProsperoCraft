@@ -101,10 +101,17 @@ final class ProsperoModrinth {
   catch(Exception failure){try{Files.move(staged,target);Files.deleteIfExists(removed);}catch(Exception rollback){failure.addSuppressed(rollback);}throw failure;}
   try{Files.delete(staged);Files.delete(removed);return true;}catch(IOException cleanup){return false;}
  }
+ String cachedIcon(Path game,String project){
+  return icon(game,project,"",()->false,true);
+ }
  String icon(Path game,String project,String url,BooleanSupplier cancel){
+  return icon(game,project,url,cancel,false);
+ }
+ private String icon(Path game,String project,String url,BooleanSupplier cancel,boolean cacheOnly){
   if(project.isEmpty())return "";
   try{id(project);Path path=state(game,"content-icons32").resolve(project+".txt");ProsperoDownloads.noLinks(path);
    if(Files.isRegularFile(path)&&Files.size(path)==6144){String saved=Files.readString(path);if(saved.matches("[a-f0-9]{6144}"))return saved;}
+   if(cacheOnly)return "";
    if(url.isEmpty())url=ProsperoDownloads.text(download.json(API+"project/"+project,cancel).getAsJsonObject(),"icon_url");
    if(url.isEmpty())return "";ProsperoDownloads.safe(url);if(!java.net.URI.create(url).getHost().equals("cdn.modrinth.com"))return "";
    String pixels=ProsperoContentImages.decode(download.bytes(url,1024*1024,cancel));ProsperoInstall.save(path,pixels);return pixels;

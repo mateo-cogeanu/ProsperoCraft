@@ -36,20 +36,20 @@ using prospero_ui::Canvas;
 using ps5::demo::Canvas;
 #endif
 inline std::uint32_t ink(std::uint32_t rgb){return prospero_palette::raw_ink(prospero_palette::rgb(rgb));}
-// Text stays small; only the seven thumbnail slots need larger buffers.
+// Text stays small; only thumbnail slots need larger buffers.
 // Inline aggregate storage preserves constructor-free startup and bounded stacks.
 struct Fields {
  bool operator==(const Fields&)const noexcept=default;
- std::array<std::array<char,512>,104> text{};
- std::array<std::array<char,8192>,7> images{};
+ std::array<std::array<char,512>,118> text{};
+ std::array<std::array<char,8192>,13> images{};
  template<class Char>struct Slot {Char* p;size_t length;Char* data()const noexcept{return p;}size_t size()const noexcept{return length;}Char& operator[](size_t i)const noexcept{return p[i];}};
- Slot<char> operator[](size_t i)noexcept {if(i>=96&&i<=102)return {images[i-96].data(),8192};return {text[i>=103?i-7:i].data(),512};}
- Slot<const char> operator[](size_t i)const noexcept {if(i>=96&&i<=102)return {images[i-96].data(),8192};return {text[i>=103?i-7:i].data(),512};}
+ Slot<char> operator[](size_t i)noexcept {if(i>=125)return {images[7+i-125].data(),8192};if(i>=96&&i<=102)return {images[i-96].data(),8192};return {text[i>=103?i-7:i].data(),512};}
+ Slot<const char> operator[](size_t i)const noexcept {if(i>=125)return {images[7+i-125].data(),8192};if(i>=96&&i<=102)return {images[i-96].data(),8192};return {text[i>=103?i-7:i].data(),512};}
 };
 // Only the native UI thread draws/reads the controller. JNI stays on the JVM
 // startup thread. A bounded mailbox exchanges public UI text and button edges.
 inline Fields fields{},published{},outgoing_fields{};
-struct SelectorSnapshot {std::array<std::array<char,512>,104> text{};};
+struct SelectorSnapshot {std::array<std::array<char,512>,118> text{};};
 inline SelectorSnapshot selector_base{},selector_parent{};
 inline unsigned selector_depth=0;inline Glide selector_reveal{};
 inline void swap_selector(SelectorSnapshot& other)noexcept{fields.text.swap(other.text);}
@@ -57,7 +57,7 @@ inline void swap_page_fields()noexcept{fields.text.swap(outgoing_fields.text);fi
 inline PageTurn page_turn{},card_open{};inline int opening_slot=0;inline bool card_reverse=false;inline Glide list_scroll{},tab_x{},tab_w{};inline bool tabs_ready=false;inline int page_direction=1;inline std::uint64_t page_direction_at=0;inline unsigned trigger_held=0;inline int list_page=-1;
 struct ScrollRow {int index=-1;std::array<char,512> text{};};
 inline std::array<ScrollRow,32> scroll_rows{};
-inline Glide settings_scroll{};
+inline Glide settings_scroll{},installed_scroll{};inline Fields prior_installed{};
 inline void cache_scroll_rows()noexcept{
  int page=std::atoi(fields[11].data());if(page!=10&&page!=13)return;
  if(list_page!=page){list_page=page;for(auto& r:scroll_rows)r.index=-1;list_scroll.snap(float(std::atoi(fields[84].data())));}
@@ -305,6 +305,61 @@ inline void compose_content(Canvas& c) noexcept {
   action(c,760,740,520,"CANCEL",row==0,true);action(c,1320,740,520,"UNINSTALL",row==1);
  }else if(page==13){
   scrolling_list(c,false);
+ }else if(page==12&&std::strcmp(fields[103].data(),"INSTALLED")==0){
+  const bool grid=!std::strcmp(fields[123].data(),"GRID"),mods=fields[124][0];
+  const int cols=grid?4:1,pitch=grid?184:69,first=number(84)/cols;
+  char heading[120];std::snprintf(heading,sizeof heading,"%s   /   Installed",fields[82].data());
+  title(c,70,178,heading,56,1430);
+  char count[64];std::snprintf(count,sizeof count,"%d %s",number(83),number(83)==1?"file":"files");
+  title(c,1640,202,count,25,200,0x9cb9a7);
+  action(c,70,258,mods?765:1095,fields[92].data(),row==0);
+  if(mods)action(c,855,258,310,fields[124].data(),row==1);
+  action(c,1185,258,310,grid?"List view":"Grid view",row==2);
+  action(c,1515,258,325,"Browse",row==3,true);
+  float position=float(first);
+#ifdef PROSPERO_TOOLKIT
+  if(!prospero_ui::outgoing){
+   position=installed_scroll.value(now_ms());
+   if(installed_scroll.moving(now_ms()))animating=true;
+  }
+  auto& list=prospero_ui::surface->list;list.push_clip({60,348,1800,554});
+#endif
+  if(!number(93)&&std::strcmp(fields[64].data(),"BUSY"))title(c,90,420,"No files to show. Check your filters or browse for more.",30,1650,0x9cb9a7);
+  for(int line=int(position);line<=int(position)+(grid?3:8);++line){
+   int y=352+int((line-position)*pitch);
+   if(y>=902)continue;
+   for(int col=0;col<cols;col++){
+    int i=(line-first)*cols+col,k=i;
+    const Fields* src=&fields;
+#ifdef PROSPERO_TOOLKIT
+    if(i<0||i>=number(93)){
+     src=&prior_installed;k=line*cols+col-std::atoi((*src)[84].data());
+     if(position==first||k<0||k>=std::atoi((*src)[93].data()))continue;
+    }
+#else
+    if(i<0||i>=number(93))continue;
+#endif
+    const char* name=(*src)[111+k].data();if(std::strlen(name)<4)continue;
+    const bool disabled=name[1]=='D',active=src==&fields&&row==4+i,remove=src==&fields&&row==20+i;
+    int x=70+col*440,w=grid?424:1744,h=grid?168:61;
+    if(active)selection(c,x,y,w,h);
+#ifdef PROSPERO_TOOLKIT
+    c.control(x,y,w,h,active,false);
+#else
+    c.rounded(x,y,w,h,12,ink(active?0x1e3c30:0x10251d));
+#endif
+    content_icon(c,x+14,y+(grid?16:9),grid?80:42,(*src)[k<6?96+k:125+k-6].data());
+    title(c,x+(grid?110:76),y+(grid?24:17),name+4,24,grid?294:1230);
+    if(mods)title(c,x+(grid?110:1320),y+(grid?62:20),disabled?"Disabled":"Enabled",21,170,disabled?0x91ad9b:0xb6f2be);
+    action(c,x+w-272,y+(grid?106:7),260,"Uninstall",remove,false,46);
+   }
+  }
+#ifdef PROSPERO_TOOLKIT
+  list.pop_clip();c.scrollbar(1840,352,544,position,grid?3:8,(number(83)+cols-1)/cols);
+#endif
+  int slot=row>=20?row-20:row-4;
+  if(slot>=0&&slot<number(93))title(c,76,914,fields[111+slot].data()+4,22,1210,0x9cb9a7);
+
  }else if(page==12){
   title(c,70,185,fields[82].data(),64,1500);title(c,75,270,fields[70].data(),24,1770,0x91ad9b);
   action(c,70,325,1010,fields[92].data(),row==0,true);char queue[80];std::snprintf(queue,sizeof(queue),"DOWNLOAD ALL (%s)",fields[91].data());action(c,1120,325,720,queue,row==1,true);
@@ -803,7 +858,26 @@ inline void pointer_input(int x,int y,bool click)noexcept{
   const std::string_view server_status=page==16?fields[83].data():"";
   auto hit=desktop_hit(page,x,y,page==0?number(14):page==16?number(91):number(84),page==0?number(13):page==12?number(93):page==16?number(92):number(83),layout_slide,std::strcmp(fields[71].data(),"OFFLINE")==0,std::strcmp(fields[103].data(),"INSTALLED")==0,std::strcmp(fields[82].data(),"Shaders")==0,std::strcmp(fields[71].data(),"LOCAL")==0,std::strcmp(fields[1].data(),"ON")==0,settings_offset,server_status=="SELECT",
       server_status=="SELECT"||server_status=="EULA"||server_status=="RUNNING"||server_status=="STOPPED"||server_status=="FAILED");
-if(page==0&&y>=495&&y<585){if(x>=5&&x<58&&number(14)>0)hit={5,0};if(x>=1862&&x<1915&&number(14)+8<number(13))hit={5,1};}
+  if(page==12&&y>=155&&!std::strcmp(fields[103].data(),"INSTALLED")){
+   hit={};
+   if(y>=258&&y<334){
+    if(x>=70&&x<(fields[124][0]?835:1165))hit={3,0};
+    if(fields[124][0]&&x>=855&&x<1165)hit={3,1};
+    if(x>=1185&&x<1495)hit={3,2};
+    if(x>=1515&&x<1840)hit={3,3};
+   }
+   const bool grid=!std::strcmp(fields[123].data(),"GRID");
+   for(int i=0;i<number(93);++i){
+    int dx=x-70-(grid?i%4*440:0),dy=y-352-(grid?i/4*184:i*69),w=grid?424:1744;
+    if(dx<0||dx>=w||dy<0||dy>=(grid?168:61))continue;
+    int ry=dy-(grid?106:7);
+    hit={3,(dx>=w-272&&dx<w-12&&ry>=0&&ry<46?20:4)+i};
+   }
+#ifdef PROSPERO_TOOLKIT
+   if(installed_scroll.moving(now_ms()))hit={};
+#endif
+  }
+  if(page==0&&y>=495&&y<585){if(x>=5&&x<58&&number(14)>0)hit={5,0};if(x>=1862&&x<1915&&number(14)+8<number(13))hit={5,1};}
 #ifdef PROSPERO_TOOLKIT
   if(page_turn.moving(now_ms()))hit={};
   if(page==10||page==13){int index;if(page==10&&(number(93)==1||number(93)==2))index=icon_grid_hit(icon_grid(number(83)),x,y,number(83));else index=selection_menu_hit(menu_layout(),x,y,list_scroll.value(now_ms()),number(83));hit=index>=0?DesktopHit{3,index}:click?DesktopHit{4,3}:DesktopHit{};}
@@ -825,7 +899,8 @@ inline bool update() noexcept {
  const auto current_time=now_ms();bool connection_changed=false;
  const int input_page=number(11);
  const bool page_triggers=input_page==0||input_page==8||input_page==12;
- if(input_page!=2)settings_stick.clear();
+ const bool scrolling=input_page==2||(input_page==12&&!std::strcmp(fields[103].data(),"INSTALLED"));
+ if(!scrolling)settings_stick.clear();
  if(count<0||count>64){pad_connected=false;navigation.clear();settings_stick.clear();}
  else for(int i=0;i<count;++i){
   pad_connected=batch[i].connected&&!(batch[i].buttons&0x80000000u);
@@ -837,10 +912,10 @@ inline bool update() noexcept {
   unsigned buttons=batch[i].buttons;
   if(page_triggers)buttons=(buttons&~0x300u)|page_trigger_buttons(navigation.previous,left,right);
   pressed|=navigation.sample(buttons,batch[i].lx,batch[i].ly,batch[i].connected,current_time);
-  if(input_page==2)scroll_pressed|=settings_stick.sample(0,128,batch[i].ry,pad_connected,current_time);
+  if(scrolling)scroll_pressed|=settings_stick.sample(0,128,batch[i].ry,pad_connected,current_time);
  }
  unsigned repeated=navigation.repeat(current_time);if(std::strcmp(fields[105].data(),"PHYSICAL")!=0)pressed|=repeated;
- if(input_page==2&&!(pressed&0xf0))pressed|=scroll_pressed|settings_stick.repeat(current_time);
+ if(scrolling&&!(pressed&0xf0))pressed|=scroll_pressed|settings_stick.repeat(current_time);
 #ifdef PROSPERO_CHUNK_WORKER_TRIAL
  if(chunk_trial_choice.load(std::memory_order_relaxed)==0){
   if((pressed&0xa0)==0x80)chunk_trial_focus=3;
@@ -885,6 +960,17 @@ inline bool update() noexcept {
     outgoing_fields=fields;page_turn.start(now_ms()-page_direction_at<400&&((before==0&&after==0)||std::strcmp(fields[12].data(),published[12].data())!=0)?page_direction:(b>=a?1:-1),now_ms(),std::strcmp(published[30].data(),"ON")==0);focus.initialized=false;list_page=-1;
    }
    if(before!=2&&after==2)settings_scroll.snap(float(std::atoi(published[84].data())*settings_pitch));
+   if(after==12&&!std::strcmp(published[103].data(),"INSTALLED")){
+    int cols=!std::strcmp(published[123].data(),"GRID")?4:1;
+    int first=std::atoi(published[84].data())/cols;
+    if(before!=12||std::strcmp(fields[103].data(),"INSTALLED")||std::strcmp(fields[123].data(),published[123].data())||
+       std::strcmp(fields[124].data(),published[124].data())||std::abs(first-number(84)/cols)>1)
+     installed_scroll.snap(float(first));
+    else if(first!=number(84)/cols){
+     prior_installed=fields;installed_scroll.snap(float(number(84)/cols));
+     installed_scroll.duration=105;installed_scroll.to(float(first),now_ms(),!std::strcmp(published[30].data(),"ON"));
+    }
+   }
    fields=published;cache_scroll_rows();
    const int serial=number(77);
    if(toast_serial<0)toast_serial=serial;
@@ -911,7 +997,7 @@ inline bool update() noexcept {
  unsigned available=0;int current_page=number(11);
  if(current_page==0)available=(number(14)>0?1u:0u)|(number(14)+8<number(13)?2u:0u);
  else if(current_page==8)available=3;
- else if(current_page==12&&std::strcmp(fields[64].data(),"BUSY")!=0)available=(number(84)>0?1u:0u)|(number(84)+4<number(83)?2u:0u);
+ else if(current_page==12&&std::strcmp(fields[64].data(),"BUSY")!=0)available=(number(84)>0?1u:0u)|(number(84)+number(93)<number(83)?2u:0u);
  haptics.page_ready(available,trigger_held);haptics.observe(unsigned(number(77)),fields[78].data(),vibration,current_time);
  if(changed||desktop_changed||(pressed&0x4000)||hold_start||toast_visible(current_time)){component_motion_until=now_ms()+700;return true;}
 #ifdef PROSPERO_TOOLKIT
@@ -1002,8 +1088,8 @@ inline jboolean menu(JNIEnv* env,jclass owner){
   auto array=static_cast<jobjectArray>(env->CallStaticObjectMethod(owner,tick,static_cast<jint>(take_input())));
   if(env->ExceptionCheck()||!array){failed=true;break;}
   Fields next{};
-  if(env->GetArrayLength(array)!=111){env->DeleteLocalRef(array);failed=true;break;}
-  for(int i=0;i<111;++i){auto value=static_cast<jstring>(env->GetObjectArrayElement(array,i));if(!value){failed=true;break;}const char* bytes=env->GetStringUTFChars(value,nullptr);if(!bytes){env->DeleteLocalRef(value);failed=true;break;}std::snprintf(next[i].data(),next[i].size(),"%s",bytes);env->ReleaseStringUTFChars(value,bytes);env->DeleteLocalRef(value);}
+  if(env->GetArrayLength(array)!=131){env->DeleteLocalRef(array);failed=true;break;}
+  for(int i=0;i<131;++i){auto value=static_cast<jstring>(env->GetObjectArrayElement(array,i));if(!value){failed=true;break;}const char* bytes=env->GetStringUTFChars(value,nullptr);if(!bytes){env->DeleteLocalRef(value);failed=true;break;}std::snprintf(next[i].data(),next[i].size(),"%s",bytes);env->ReleaseStringUTFChars(value,bytes);env->DeleteLocalRef(value);}
   env->DeleteLocalRef(array);if(failed)break;
   publish(next);online.store(true,std::memory_order_release);
   launch=std::strcmp(next[10].data(),"LAUNCH")==0;
