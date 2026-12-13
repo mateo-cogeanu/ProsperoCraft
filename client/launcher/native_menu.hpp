@@ -155,7 +155,26 @@ inline void block(Canvas& c,int x,int y,int size,int kind){
 inline void content_icon(Canvas& c,int x,int y,int size,const char* pixels){
  if(std::strlen(pixels)!=6144){c.rounded(x,y,size,size,8,ink(0x294038));c.rounded(x+size/5,y+size/5,size*3/5,size*3/5,5,ink(0x50675c));return;}
  auto hex=[](char a)->int{return a>='0'&&a<='9'?a-'0':a>='a'&&a<='f'?a-'a'+10:0;};
- for(int yy=0;yy<32;yy++)for(int xx=0;xx<32;xx++){const char* p=pixels+(yy*32+xx)*6;unsigned color=0;for(int n=0;n<6;n++)color=(color<<4)|hex(p[n]);c.rectangle(x+xx*size/32,y+yy*size/32,(size+31)/32,(size+31)/32,static_cast<ps5::demo::Color>(ink(color)));}
+ // Clip the source texels against the corners at display resolution.
+ const int radius=std::max(3,size/5);
+ for(int yy=0;yy<32;++yy){
+  const int y0=yy*size/32,y1=(yy+1)*size/32;
+  for(int xx=0;xx<32;++xx){
+   const char* p=pixels+(yy*32+xx)*6;unsigned color=0;
+   for(int n=0;n<6;n++)color=(color<<4)|hex(p[n]);
+   const auto fill=static_cast<ps5::demo::Color>(ink(color));
+   int x0=xx*size/32,x1=(xx+1)*size/32;
+   if((x0>=radius&&x1<=size-radius)||(y0>=radius&&y1<=size-radius)){
+    c.rectangle(x+x0,y+y0,x1-x0,y1-y0,fill);continue;
+   }
+   for(int dy=y0;dy<y1;++dy){
+    float d=std::max(0.f,radius-0.5f-std::min(dy,size-1-dy));
+    int inset=int(std::lround(radius-std::sqrt(radius*radius-d*d)));
+    int left=std::max(inset,x0),right=std::min(size-inset,x1);
+    if(right>left)c.rectangle(x+left,y+dy,right-left,1,fill);
+   }
+  }
+ }
 }
 struct Focus {float x=0,y=0,w=0,h=0;bool initialized=false;};
 inline Focus focus{};inline std::uint64_t transition_start=0,last_draw_time=0,component_motion_until=0;inline bool animating=false;
@@ -164,6 +183,7 @@ inline constexpr std::uint64_t hold_ms=900;inline std::uint64_t hold_start=0;inl
 inline const char* hold_label(int page,int row,const Fields& f){
  if(page==16&&std::strcmp(f[83].data(),"RUNNING")==0)return "Keep holding X to save and stop the server";
  if(page==9&&row==1)return "Keep holding X to delete this instance";
+ if(page==18&&row==1&&!std::strcmp(f[82].data(),"CONFIRM"))return "Keep holding X to clean unused downloads";
  if(page==14&&row==1)return "Keep holding X to uninstall";
  return nullptr;
 }
@@ -385,6 +405,30 @@ inline void compose_content(Canvas& c) noexcept {
 #endif
    }else if(installed)label(c,1640,y+31,"INSTALLED",18,0xa9eab6);}
 
+ }else if(page==18){
+  const bool confirm=!std::strcmp(fields[82].data(),"CONFIRM");
+  const bool ready=confirm||!std::strcmp(fields[82].data(),"READY");
+  title(c,104,181,"Storage",64,870);
+  char total[96];std::snprintf(total,sizeof total,"%s in your library",fields[83].data());
+  label(c,1816-int(Canvas::text_width(total,30)),208,total,30,0xb6f2be);
+  const char* names[]={"Minecraft installations","Worlds","Mods","Shaders & resource packs",
+                       "Shared cache","Partial downloads","Other instance files","Dedicated servers"};
+  for(int i=0;i<8;i++){
+   const int x=104+i/4*900,y=288+i%4*92;
+   label(c,x,y,names[i],29);
+   auto value=fields[85+i].data();
+   label(c,x+812-int(Canvas::text_width(value,26)),y+2,value,26,0xaac0b6);
+   c.rounded(x,y+48,812,8,4,ink(0x294138));
+   int bar=std::clamp(number(111+i)*812/1000,0,840);
+   if(bar)c.rounded(x,y+48,std::max(bar,8),8,4,ink(0xb6f2be));
+  }
+  c.rounded(104,660,1712,254,26,ink(0x10251d));
+  char heading[128];std::snprintf(heading,sizeof heading,confirm?"Remove %s of downloads?":"%s available to clean",fields[84].data());
+  title(c,136,685,!std::strcmp(fields[82].data(),"WAIT")?"Storage overview":heading,36,1610);
+  title(c,136,741,"Only unused Minecraft clients and partial downloads are removed. Worlds, mods and server files stay in place.",24,1630,0xaac0b6);
+  action(c,136,807,790,confirm?"Cancel":"Scan again",row==0);
+  if(ready)action(c,958,807,822,confirm?"Confirm cleanup":"Clean unused files",row==1,!confirm);
+  else title(c,1010,830,!std::strcmp(fields[82].data(),"WAIT")?(!std::strcmp(fields[64].data(),"BUSY")?"Scanning…":"Scan required"):"Nothing to clean",27,710,0x9cb9a7);
  }else if(page==2){
   label(c,settings_x,170+slide,"Settings",68);
   title(c,settings_x,251+slide,fields[67].data(),25,settings_width,0x9cb9a7);
@@ -401,6 +445,7 @@ inline void compose_content(Canvas& c) noexcept {
    {"Color theme","Applies to the launcher and controller light.",themes[prospero_palette::selected]},
    {"Background","Choose the animation behind the launcher.",fields[76].data()},
    {"Vibration","Controller feedback in the launcher.",fields[79].data(),9},
+   {"Storage","See what uses space and clean unused downloads.","Manage"},
   };
   constexpr int count=sizeof(rows)/sizeof(rows[0]);
   const int first=std::clamp(number(84),0,count-settings_rows_visible);
@@ -464,6 +509,11 @@ inline void compose_content(Canvas& c) noexcept {
   title(c,70,185+slide,fields[16].data(),64,1770);
   c.rounded(70,330+slide,620,560,28,ink(0x10221c));block(c,245,385+slide,270,number(18));
   title(c,109,721+slide,fields[17].data(),42,540);
+  if(fields[107][0]){
+   c.rounded(760,277+slide,1080,152,22,ink(0x142b24));
+   title(c,789,297+slide,fields[107].data(),32,1020);
+   wrap(c,790,351+slide,fields[108].data(),1010,2,24);
+  }
   label(c,768,441+slide,std::strcmp(fields[69].data(),"DEVELOPMENT")==0?"DEVELOPMENT TEST":std::strcmp(fields[69].data(),"PENDING")==0?"COMING SOON":"JAVA EDITION",24,0x94b69f);
   const char* actions[]={fields[6].data(),"INSTANCE SETTINGS","REPAIR DOWNLOAD","PLAY OFFLINE"};
   int y=505;for(int i=0;i<4;i++){if(i==3&&std::strcmp(fields[71].data(),"OFFLINE")!=0)continue;action(c,760,y+slide,1080,actions[i],row==i,i==0&&std::strcmp(fields[69].data(),"PENDING")!=0);y+=100;}

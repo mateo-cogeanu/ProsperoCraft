@@ -306,7 +306,7 @@ public final class ClientStartup25 {
     if(runningClient==null)return;
     FrameStallProbe stalls=("01.000.284".equals(ProsperoBuild.VERSION)||"01.000.285".equals(ProsperoBuild.VERSION)
         ||"01.000.286".equals(ProsperoBuild.VERSION)||"01.000.287".equals(ProsperoBuild.VERSION)||"01.000.288".equals(ProsperoBuild.VERSION)
-        ||(("01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION))&&layout==Layout.NAMED))
+        ||(("01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION)||"01.000.315".equals(ProsperoBuild.VERSION))&&layout==Layout.NAMED))
         ?new FrameStallProbe(minecraft,game,runningClient,owner,console):null;
     for(int count=0;count<300&&System.nanoTime()<deadline;count++) {
      var result=new java.util.concurrent.CompletableFuture<String>();
@@ -410,6 +410,7 @@ public final class ClientStartup25 {
   System.setProperty("ps5.report.root",reports.toString());
   PrintStream console=new PrintStream(new FileOutputStream(reports.resolve("java25-exceptions.log").toFile(),false),true,StandardCharsets.UTF_8);
   System.setOut(console);System.setErr(console);
+  String clientInstance=null;
   StartupObserver observer=null;
   try{
    stage("Opening ProsperoCraft launcher; account credentials remain in memory");
@@ -418,6 +419,8 @@ public final class ClientStartup25 {
    if(ProsperoLauncher.serverBeta()&&ProsperoLauncher.serverHandoff()){
     normalQuit=true;return;
    }
+   clientInstance=ProsperoLauncher.selectedInstanceId();
+   ProsperoFailure.clear(reports);
    stage("Launcher display closed; handing off to original Minecraft Main");
    if(!gamePreflight())throw new IllegalStateException("Original artifact preflight failed; inspect startup logs");
    stage("PS5_LAUNCH phase=PREPARE_INSTANCE");
@@ -457,7 +460,7 @@ public final class ClientStartup25 {
     stage("PS5_ZINK selected render size="+size+" source=launcher-setting");
     System.setProperty("ps5.opengl.provider","zink");
     if(("01.000.300".equals(ProsperoBuild.VERSION)||"01.000.301".equals(ProsperoBuild.VERSION)||
-        "01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION))&&ProsperoLauncher.selectedLegacy121()){
+        "01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION)||"01.000.315".equals(ProsperoBuild.VERSION))&&ProsperoLauncher.selectedLegacy121()){
      if(!org.lwjgl.sdl.SDLHints.SDL_SetHint("PS5_LEGACY_GUI_VERTEX_UPLOAD","1"))
       throw new IllegalStateException("Legacy Zink upload hint refused");
      stage("PS5_ZINK legacy immediate vertex upload policy requested");
@@ -508,13 +511,14 @@ public final class ClientStartup25 {
     catch(Throwable unavailable){console.println("PS5 startup observer unavailable;continuing original Main: "+unavailable);observer=null;}
    }else console.println("PS5 startup observer disabled for performance run;enable ps5.startupObserver explicitly for stack sampling");
    ProsperoSession session=new ProsperoSession(reports.resolve("mc-client/logs"),ProsperoLauncher.selectedShutdownAccessors(),ProsperoLauncher.selected121Fabric());
+   ProsperoFailure.record(reports,clientInstance,session.sessionMarker());
    Thread gameThread=Thread.currentThread();
    boolean legacyFrameTiming = ProsperoLauncher.observeLegacy121Frames();
    try(FrameObserver frames=(legacyFrameTiming || ProsperoLauncher.observeFabric263Stalls())
        ?new FrameObserver(gameThread, console, legacyFrameTiming, ProsperoLauncher.selected121Fabric()):null;
        ProsperoExit exit=cleanSystemExit(false)?new ProsperoExit(
      ()->session.awaitCleanReturn(gameThread.getContextClassLoader(),2000,ClientStartup25::stage),
-     ()->{if(!cleanSystemExit(true))throw new IllegalStateException("Clean exit unavailable");},console,ClientStartup25::stage):null){
+     ()->{if(!cleanSystemExit(true))throw new IllegalStateException("Clean exit unavailable");ProsperoFailure.clear(reports);},console,ClientStartup25::stage):null){
     if(exit!=null)stage("PS5_SESSION SYSTEM_EXIT_OBSERVER_REGISTERED");
     if(frames!=null)frames.start();
     method.invoke(null,(Object)selectedArguments);
@@ -522,9 +526,18 @@ public final class ClientStartup25 {
    catch(InvocationTargetException failure){throw failure.getCause();}
    stage("Original Main returned;this alone does not establish menu or gameplay success");
    session.verifyCleanReturn(ProsperoLauncher.runningGameLoader());
+   ProsperoFailure.clear(reports);
    normalQuit=true;
    stage("PS5_SESSION CLEAN_QUIT; original SDL/window/renderer/audio shutdown complete; replacing process before library/relaunch");
-  }catch(Throwable failure){failure.printStackTrace(console);stage("Original startup stopped: "+failure);throw failure;}
+  }catch(Throwable failure){
+   if(clientInstance!=null)try{
+    var reason=ProsperoFailure.exception(failure);
+    var logged=ProsperoFailure.read(reports);
+    if(reason==ProsperoFailure.Reason.UNKNOWN&&logged!=null&&clientInstance.equals(logged.instance()))reason=logged.reason();
+    ProsperoFailure.record(reports,clientInstance,reason.name());
+   }catch(Throwable ignored){}
+   failure.printStackTrace(console);stage("Original startup stopped: "+failure);throw failure;
+  }
   finally{if(observer!=null)observer.close();console.flush();System.setOut(previousOut);System.setErr(previousErr);console.close();}
  }
 }

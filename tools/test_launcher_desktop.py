@@ -53,10 +53,11 @@ public class DesktopCheck {
   m.tick(click(3,0,1));m.tick(click(2,3,4));ok(m.tick(0)[1].equals("OFF")&&!new ProsperoLibrary(root).settings().serverBeta);
   m.tick(0x800);ok(m.tick(0)[11].equals("3"));m.tick(0x400);ok(m.tick(0)[11].equals("2"));
   for(int step=0;step<10;step++)m.tick(0x50000040); // wheel input uses the same row scroll path
-  ok(m.tick(0)[15].equals("9")&&m.tick(0)[84].equals("4"));
+  ok(m.tick(0)[15].equals("10")&&m.tick(0)[84].equals("5"));
+  m.tick(0x10);ok(m.tick(0)[15].equals("9")&&m.tick(0)[84].equals("5"));
   m.tick(0x1000);ok(m.tick(0)[79].equals("ON"));m.tick(0x4000);ok(m.tick(0)[79].equals("OFF")&&!new ProsperoLibrary(root).settings().vibration);
   m.tick(0x10);m.tick(0x8000);ok(m.tick(0)[11].equals("2"));m.tick(0x4000);ok(m.tick(0)[11].equals("10"));
-  m.tick(0x2000);ok(m.tick(0)[15].equals("8")&&m.tick(0)[84].equals("4"));
+  m.tick(0x2000);ok(m.tick(0)[15].equals("8")&&m.tick(0)[84].equals("5"));
   set(grid,"page",1);set(grid,"row",3);set(grid,"top",false);grid.tick(0x4000);ok(grid.tick(0)[93].equals("1")&&grid.tick(0)[83].equals("32"));int initialIcon=Integer.parseInt(grid.tick(0)[15]);grid.tick(0x40);ok(Integer.parseInt(grid.tick(0)[15])==initialIcon+8&&grid.tick(0)[84].equals("0"));grid.tick(click(10,3,31));ok(grid.tick(0)[24].equals("31")&&grid.tick(0)[11].equals("1"));
   set(m,"page",9);set(m,"row",0);set(m,"detail",item);m.tick(click(9,0,1));ok(m.tick(0)[11].equals("9"));m.tick(click(9,3,0));ok(m.tick(0)[11].equals("5")); // modal blocks tabs, explicit No
   set(m,"page",6);set(m,"keyboard","");m.tick(0x30000000|'x');m.tick(click(6,4,4)&~0x8000);ok(m.tick(0)[11].equals("6"));m.tick(0x20000001);ok(m.tick(0)[11].equals("5"));ok(m.tick(0)[16].equals("x"));
@@ -103,6 +104,10 @@ int main(){
  assert(desktop_hit(2,1700,70,0,10,0,false,false,false,false,true).target==2);
  assert(desktop_hit(2,1700,70,0,10).target==2);
  static_assert(settings_x*2+settings_width==1920);
+ assert(desktop_hit(2,settings_x,settings_top+5*settings_pitch,5,11,0,false,false,false,false,false,5*settings_pitch).target==10);
+ assert(desktop_hit(18,136,807,0,0).target==0);
+ assert(desktop_hit(18,958,807,0,0).target==1);
+ assert(desktop_hit(18,950,807,0,0).kind==-1);
  static_assert(settings_height+settings_top<=server_bottom);
  static_assert(server_action_y+server_action_height<server_bottom);
  assert(desktop_hit(2,settings_x-1,settings_top,0,10).kind==-1);

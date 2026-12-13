@@ -4,7 +4,7 @@ import java.util.*;
 /** Controller model. Native UI is independent; downloads and authentication use workers. */
 public final class ProsperoLauncher {
  static final int FIELD_COUNT=131;
- private static final int SETTINGS_CONTROLS=6,SETTINGS_ROWS=10,SETTINGS_VISIBLE=6;
+ private static final int SETTINGS_CONTROLS=6,SETTINGS_ROWS=11,SETTINGS_VISIBLE=6;
  private int settingsFirst;
  private boolean physicalEditing=false,desktopDispatch=false;
  private ProsperoWeb web;private boolean webMutating;private int webAddress;private long webStateAt;private String webError="Stopped";private boolean serverWeb;private long serverWebRetry;
@@ -65,6 +65,8 @@ public final class ProsperoLauncher {
   var auth=new ProsperoAuth();
   current=new ProsperoLauncher(auth,storage);
   current.migrationClosed=true;
+  var reportRoot=System.getProperty("ps5.report.root");
+  if(reportRoot!=null)current.lastFailure=ProsperoFailure.read(Path.of(reportRoot));
   String serving=System.getenv("PROSPERO_SERVER_VERSION");
   if(serverBeta()&&serving!=null){
    var release=ProsperoDedicatedServer.release(serving);
@@ -81,8 +83,49 @@ public final class ProsperoLauncher {
   if(current.hosted!=null||!current.serverBoot.isEmpty())return new String[0];
   return current.arguments(null,null);
  }
- static boolean serverBeta(){return "01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION);}
+ static boolean serverBeta(){return "01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION)||"01.000.315".equals(ProsperoBuild.VERSION);}
  private boolean serverTabVisible(){return serverBeta()&&(library.settings().serverBeta||hosted!=null||"01.000.303".equals(ProsperoBuild.VERSION));}
+ static String selectedInstanceId(){return current.detail.id;}
+ private ProsperoFailure.Report lastFailure;
+ private static final int STORAGE_PAGE=18;
+ private ProsperoLibraryUsage usage;
+ private boolean confirmingCleanup;
+ private void storageScan(boolean clean){
+  var preview=usage;
+  usage=null;confirmingCleanup=false;row=0;
+  completed=0;total=1;
+  message=clean?"Removing unused downloads…":"Measuring storage…";
+  runTask("STORAGE",attempt->{
+   long removed=clean?preview.clean(library,cacheRoot,()->cancelled(attempt)):0;
+   var result=ProsperoLibraryUsage.scan(library,cacheRoot,()->cancelled(attempt));
+   synchronized(this){
+    if(cancelled(attempt))return;
+    usage=result;message=clean?"Removed "+ProsperoLibraryUsage.size(removed)+" of unused downloads.":"";
+    if(clean)feedback("success");
+    cached=null;
+   }
+  });
+ }
+ private void storageInput(int b){
+  if((b&0x2000)!=0){
+   if(busy){cancel();message="Storage scan stopped.";}
+   if(confirmingCleanup){confirmingCleanup=false;row=0;}
+   else{usage=null;page=2;row=10;message="";}
+   return;
+  }
+  if(busy)return;
+  boolean available=usage!=null&&usage.reclaimable>0;
+  if((b&0x90)!=0)row=0;
+  if((b&0x60)!=0&&available)row=1;
+  if((b&0x4000)==0)return;
+  if(row==0){
+   if(confirmingCleanup)confirmingCleanup=false;
+   else storageScan(false);
+  }else if(available){
+   if(confirmingCleanup)storageScan(true);
+   else{confirmingCleanup=true;row=0;message="";}
+  }
+ }
  private void settingsInput(int direction,boolean confirm)throws Exception {
   var settings=library.settings();
   switch(row){
@@ -96,6 +139,7 @@ public final class ProsperoLauncher {
    case 7->{if(confirm)dropdown(8,settings.theme);return;}
    case 8->{if(confirm)dropdown(5,settings.background-1);return;}
    case 9->settings.vibration=!settings.vibration;
+   case 10->{if(confirm&&!busy){page=STORAGE_PAGE;storageScan(false);}return;}
    default->{return;}
   }
   library.save();
@@ -286,7 +330,7 @@ public final class ProsperoLauncher {
       !"01.000.298".equals(ProsperoBuild.VERSION) && !"01.000.299".equals(ProsperoBuild.VERSION) &&
       !"01.000.300".equals(ProsperoBuild.VERSION) && !"01.000.301".equals(ProsperoBuild.VERSION) &&
       !"01.000.302".equals(ProsperoBuild.VERSION) && !"01.000.303".equals(ProsperoBuild.VERSION) &&
-      !"01.000.304".equals(ProsperoBuild.VERSION)&&!"01.000.305".equals(ProsperoBuild.VERSION)&&!"01.000.306".equals(ProsperoBuild.VERSION)&&!"01.000.307".equals(ProsperoBuild.VERSION)&&!"01.000.308".equals(ProsperoBuild.VERSION)&&!"01.000.309".equals(ProsperoBuild.VERSION)&&!"01.000.310".equals(ProsperoBuild.VERSION)&&!"01.000.311".equals(ProsperoBuild.VERSION)&&!"01.000.312".equals(ProsperoBuild.VERSION)&&!"01.000.313".equals(ProsperoBuild.VERSION)&&!"01.000.314".equals(ProsperoBuild.VERSION)) return false;
+      !"01.000.304".equals(ProsperoBuild.VERSION)&&!"01.000.305".equals(ProsperoBuild.VERSION)&&!"01.000.306".equals(ProsperoBuild.VERSION)&&!"01.000.307".equals(ProsperoBuild.VERSION)&&!"01.000.308".equals(ProsperoBuild.VERSION)&&!"01.000.309".equals(ProsperoBuild.VERSION)&&!"01.000.310".equals(ProsperoBuild.VERSION)&&!"01.000.311".equals(ProsperoBuild.VERSION)&&!"01.000.312".equals(ProsperoBuild.VERSION)&&!"01.000.313".equals(ProsperoBuild.VERSION)&&!"01.000.314".equals(ProsperoBuild.VERSION)&&!"01.000.315".equals(ProsperoBuild.VERSION)) return false;
   return selectedLegacy121();
  }
  static boolean selectedLegacy121(){
@@ -298,7 +342,7 @@ public final class ProsperoLauncher {
   return ("01.000.282".equals(ProsperoBuild.VERSION)||"01.000.283".equals(ProsperoBuild.VERSION)
       ||"01.000.284".equals(ProsperoBuild.VERSION)||"01.000.285".equals(ProsperoBuild.VERSION)
         ||"01.000.286".equals(ProsperoBuild.VERSION)||"01.000.287".equals(ProsperoBuild.VERSION)||"01.000.288".equals(ProsperoBuild.VERSION)
-        ||"01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION))
+        ||"01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION)||"01.000.315".equals(ProsperoBuild.VERSION))
       &&"26.3".equals(current.detail.version)&&"fabric".equals(current.detail.loader);
  }
  static boolean observeFabric263Stalls(){
@@ -311,7 +355,10 @@ public final class ProsperoLauncher {
  synchronized void cancel(){generation++;code="";uri="";if(worker!=null&&worker.isAlive()){worker.interrupt();busy=true;task="STOPPING";}else{busy=false;task="";}cached=null;}
  private void runTask(String kind,Job job){if(busy){message="A task is running. Circle cancels it.";return;}busy=true;task=kind;migrationEpoch++;int attempt=++generation;worker=new Thread(()->{try{job.run(attempt);}catch(Exception failure){synchronized(this){if(generation==attempt){message=failure instanceof ProsperoAuth.Failure?failure.getMessage():friendly(failure);feedback("error");System.err.println("PS5_LAUNCHER task="+kind+" result=FAILED storageCode="+(failure instanceof java.io.IOException io?ProsperoStorage.code(io):"NONE"));}}}finally{synchronized(this){if(generation==attempt||worker==Thread.currentThread()){busy=false;task="";if(kind.equals("HOST"))serverPreparing=false;code="";uri="";cached=null;}}}},"ProsperoCraft "+kind);worker.setDaemon(true);worker.start();}
  interface Job{void run(int attempt)throws Exception;}
- private static String friendly(Exception error){if(error instanceof java.io.IOException io&&java.util.Set.of("ENOSPC","QUOTA").contains(ProsperoStorage.code(io)))return "App storage is full. Free space in this app, or refresh the loader metadata and relaunch to apply its storage request.";if(error instanceof IllegalArgumentException)return "Use1-40 letters, numbers, spaces or ._()!+-";if(error instanceof java.io.IOException)return error.getMessage()==null?"Storage or download error. Retry when ready.":error.getMessage();return "This action could not finish. Your worlds are kept. Try again.";}
+ private static String friendly(Exception error){
+  var reason=ProsperoFailure.exception(error);
+  if(reason!=ProsperoFailure.Reason.UNKNOWN&&reason!=ProsperoFailure.Reason.SPACE)return reason.title+". "+reason.action;
+  if(error instanceof java.io.IOException io&&java.util.Set.of("ENOSPC","QUOTA").contains(ProsperoStorage.code(io)))return "App storage is full. Free space in this app, or refresh the loader metadata and relaunch to apply its storage request.";if(error instanceof IllegalArgumentException)return "Use1-40 letters, numbers, spaces or ._()!+-";if(error instanceof java.io.IOException)return error.getMessage()==null?"Storage or download error. Retry when ready.":error.getMessage();return "This action could not finish. Your worlds are kept. Try again.";}
  private synchronized boolean cancelled(int attempt){return attempt!=generation;}
  private String defaultName(String version){String base=(draftLoader==1?"Fabric ":"Vanilla ")+version;if(base.length()>34)base=base.substring(0,34);String name=base;int n=2;var existing=library.instances().stream().map(i->i.name).toList();while(existing.contains(name))name=base+" ("+(n++)+")";return name;}
  private void catalog(){message="Getting available Minecraft versions";runTask("CATALOG",attempt->{var result=installer.catalog(library.settings().snapshots,()->cancelled(attempt));synchronized(this){if(!cancelled(attempt)){versions=result;versionChoice=0;if(draftName.isEmpty()&&!versions.isEmpty())draftName=defaultName(versions.get(0).id());message="Choose a version, name and icon.";cached=null;}}});}
@@ -614,7 +661,7 @@ public final class ProsperoLauncher {
   return !migrationClosed&&!busy&&!webMutating&&web==null&&!launch&&!launchPrepared&&epoch==migrationEpoch;
  }
  private void queueMigration(){
-  if(library.legacy==null||migrationWorker!=null||migrationFinished||
+  if(page==STORAGE_PAGE||library.legacy==null||migrationWorker!=null||migrationFinished||
       System.nanoTime()<migrationAfter||!migrationAllowed(migrationEpoch))return;
   var instances=library.instances();
   var chosen=detail!=null&&library.usesLegacy(detail)&&!migrationFailed.contains(detail.id)?detail:
@@ -838,7 +885,7 @@ public final class ProsperoLauncher {
     if(click&&target==SERVER_START)return tickModel(0x4000);
     return state();
    }
-   if(kind==0){if(click&&target<(serverTabVisible()?4:3)&&page!=SERVER_SETTINGS_PAGE&&page!=6&&!(page>=7&&page<=11)&&page!=14&&hosted==null&&!serverConsent&&!(page==16&&serverPreparing))selectTab(target);}
+   if(kind==0){if(page==STORAGE_PAGE)return state();if(click&&target<(serverTabVisible()?4:3)&&page!=SERVER_SETTINGS_PAGE&&page!=6&&!(page>=7&&page<=11)&&page!=14&&hosted==null&&!serverConsent&&!(page==16&&serverPreparing))selectTab(target);}
    else if(kind==1&&page==0&&target>=0&&target<=library.instances().size()){selected=target;top=false;if(click)return tickModel(0x4000);}
    else if(kind==2&&page==6&&!physicalEditing&&target<40){key=target;if(click)return tickModel(0x4000);}
    else if(kind==4&&page==6&&target<5){if(physicalEditing&&target<3)return state();if(!physicalEditing)key=40+target;if(click){int[] actions={0x1000,0x200,0x100,0x2000,0x8000};return tickModel(actions[target]);}}
@@ -850,7 +897,7 @@ public final class ProsperoLauncher {
     else return state();
     if(click)return tickModel(0x4000);
    }
-   else if(kind==3&&(page==10?target<choices().size():page==13?target<23:page==2?target<SETTINGS_ROWS:page==SERVER_SETTINGS_PAGE?target<SERVER_SETTING_ROWS.length:target<32)){row=target;top=false;if(click)return tickModel(0x4000);}
+   else if(kind==3&&(page==10?target<choices().size():page==13?target<23:page==2?target<SETTINGS_ROWS:page==SERVER_SETTINGS_PAGE?target<SERVER_SETTING_ROWS.length:page==STORAGE_PAGE?target<2:target<32)){row=target;top=false;if(click)return tickModel(0x4000);}
   }else if(tag==2){int key=command&255;
    if(key==1)return tickModel(page==6?0x8000:0x4000);
    if(key==2&&page==6){if(!keyboard.isEmpty())keyboard=keyboard.substring(0,keyboard.offsetByCodePoints(keyboard.length(),-1));}
@@ -862,6 +909,10 @@ public final class ProsperoLauncher {
   if((buttons>>>28)!=0){boolean before=desktopDispatch;desktopDispatch=true;try{return desktopInput(buttons);}finally{desktopDispatch=before;}}
   if(buttons!=0&&!desktopDispatch)physicalEditing=false;
   try{
+   if(page==STORAGE_PAGE){
+    if(buttons!=0){storageInput(buttons);cached=null;}
+    return state();
+   }
    if(page==SERVER_SETTINGS_PAGE){
     if(buttons!=0){serverSettingsInput(buttons);cached=null;}
     return state();
@@ -1001,6 +1052,20 @@ public final class ProsperoLauncher {
    }}
   }
   f[105]=physicalEditing?"PHYSICAL":"CONTROLLER";f[106]=keyboardReturn==3?"Offline username":keyboardReturn==12?(contentInstalled?"Search installed":"Search content"):keyboardReturn==5?"Rename instance":keyboardReturn==16?"Server instance name":page==6&&keyboardReturn==SERVER_SETTINGS_PAGE?SERVER_SETTING_ROWS[row].label:"Instance name";
+  if(page==4&&detail!=null&&lastFailure!=null&&detail.id.equals(lastFailure.instance())){
+   f[107]=lastFailure.reason().title;f[108]=lastFailure.reason().action;
+  }
+  if(page==STORAGE_PAGE){
+   f[7]="D-PAD  Navigate     X  Select     CIRCLE  Back";
+   f[82]=confirmingCleanup?"CONFIRM":usage==null?"WAIT":usage.reclaimable>0?"READY":"EMPTY";
+   f[83]=usage==null?"…":ProsperoLibraryUsage.size(Arrays.stream(usage.bytes).sum());
+   f[84]=usage==null?"…":ProsperoLibraryUsage.size(usage.reclaimable);
+   for(int i=0;i<8;i++)f[85+i]=usage==null?"…":ProsperoLibraryUsage.size(usage.bytes[i]);
+   if(usage!=null){
+    long largest=Arrays.stream(usage.bytes).max().orElse(0);
+    for(int i=0;i<8;i++)f[111+i]=""+Math.round(usage.bytes[i]*1000.0/Math.max(1,largest));
+   }
+  }
   if(page==2){
    f[7]="L1 / R1  Tabs     X  Select     CIRCLE  Back     OPTIONS  Controls";
    settingsFirst=Math.min(settingsFirst,row);

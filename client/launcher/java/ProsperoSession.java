@@ -19,6 +19,7 @@ public final class ProsperoSession {
   Files.createDirectories(logs);
   Files.writeString(logs.resolve("latest.log"),"\n"+marker+"\n",StandardCharsets.UTF_8,StandardOpenOption.CREATE,StandardOpenOption.APPEND);
  }
+ String sessionMarker(){return marker;}
  static final class Evidence {
   boolean current=false,stopping=false,failed=false;
   void line(String line,String marker){

@@ -9,7 +9,61 @@ param=json.loads((ROOT/'client/startup/param.json').read_text());assert param['d
 source=r'''
 import java.nio.file.*;import java.io.*;import java.lang.reflect.*;
 public class StorageCheck {
+ static void check(boolean value,String name){if(!value)throw new AssertionError(name);}
+ static Path file(Path root,String path)throws Exception{
+  Path result=root.resolve(path);Files.createDirectories(result.getParent());return Files.writeString(result,"KEEP");
+ }
+ static String[] idle(ProsperoLauncher m)throws Exception{
+  for(int n=0;n<500;n++){var state=m.tick(0);if(!state[64].equals("BUSY"))return state;Thread.sleep(5);}
+  throw new AssertionError("storage worker timed out");
+ }
+ static void usageAndReports(Path root)throws Exception{
+  var lib=new ProsperoLibrary(root);lib.settings().showIntro=false;lib.save();
+  var i=lib.add("Test","26.3",1);var game=lib.game(i);var cache=root.resolve("cache");
+  var world=file(game,"saves/Test/client.jar.part");var mod=file(game,"mods/m.jar");
+  var server=file(root,"servers/example/world/level.dat");var pack=file(game,"shaderpacks/test.zip");
+  var active=file(cache,"versions/26.3/client.jar");var shared=file(cache,"libraries/test.jar");
+  var unused=file(cache,"versions/1.21.1/client.jar");var partial=file(cache,"libraries/old.jar.part");
+  var changed=file(cache,"libraries/changed.jar.part");var unknown=file(cache,"versions/1.21.1/notes.txt");
+  Files.createSymbolicLink(cache.resolve("libraries/linked.jar.part"),world);
+  var plan=ProsperoLibraryUsage.scan(lib,cache,()->false);
+  check(plan.reclaimable==12&&plan.bytes[1]==4&&plan.bytes[2]==4&&plan.bytes[3]==4&&plan.bytes[7]==4,"inventory");
+  Files.writeString(changed,"new contents");
+  lib.add("New","1.21.1",2);
+  check(plan.clean(lib,cache,()->false)==4&&!Files.exists(partial)&&Files.exists(changed)&&Files.exists(unused),"changed file or live version");
+  Files.delete(changed);
+  var orphan=file(cache,"versions/1.21.2/client.jar");
+  var m=new ProsperoLauncher(new ProsperoAuth(),root,null);
+  m.tick(0x10000000|(0<<20)|0x8000|1);
+  m.tick(0x10000000|(2<<20)|(3<<16)|0x8000|10);
+  var state=idle(m);
+  check(state[11].equals("18")&&state[84].equals("4 B"),"preview "+state[11]+" "+state[84]);
+  m.tick(0x20);m.tick(0x4000);m.tick(0x2000);check(Files.exists(orphan),"cancel cleanup");
+  m.tick(0x20);m.tick(0x4000);m.tick(0x20);m.tick(0x4000);
+  check(idle(m)[82].equals("EMPTY")&&!Files.exists(orphan),"confirm cleanup");
+  for(var f:java.util.List.of(world,mod,pack,server,active,shared,unknown,unused))check(Files.readString(f).equals("KEEP"),"protected file");
+  var reports=root.resolve("reports");var log=file(reports,"mc-client/logs/latest.log");
+  ProsperoFailure.record(reports,i.id,"PS5_MAIN_SESSION test");
+  Files.writeString(log,"PS5_MAIN_SESSION old\n/FATAL] java.lang.OutOfMemoryError\n");
+  check(ProsperoFailure.read(reports)==null,"stale log");
+  Files.writeString(log,"PS5_MAIN_SESSION test\n/FATAL] java.lang.OutOfMemoryError secret-value\n");
+  var r=ProsperoFailure.read(reports);
+  check(r.instance().equals(i.id)&&r.reason()==ProsperoFailure.Reason.MEMORY&&!r.toString().contains("secret-value"),"private report");
+  check(ProsperoFailure.classify("Vitrail Sodium MixinDefaultChunkRenderer")==ProsperoFailure.Reason.SHADERS,"shader mixin");
+  check(ProsperoFailure.classify("Vitrail Sodium")==ProsperoFailure.Reason.UNKNOWN,"unrelated mod list");
+  check(ProsperoFailure.classify("Incompatible mods found!")==ProsperoFailure.Reason.MODS,"fabric");
+  check(ProsperoFailure.classify("No space left on device")==ProsperoFailure.Reason.SPACE,"full");
+  check(ProsperoFailure.classify("Failed to create window:")==ProsperoFailure.Reason.GRAPHICS,"window");
+  check(ProsperoFailure.classify("/cache/versions/1.21/receipt.json")==ProsperoFailure.Reason.FILES,"receipt");
+  Files.writeString(log.resolveSibling("previous-1.log"),"PS5_MAIN_SESSION test\n");
+  Files.writeString(log,"/FATAL] Incompatible mods found!\n");
+  check(ProsperoFailure.read(reports).reason()==ProsperoFailure.Reason.MODS,"rotated log");
+  Files.writeString(log,"PS5_MAIN_SESSION later\n/FATAL] Incompatible mods found!\n");
+  check(ProsperoFailure.read(reports)==null,"later session");
+  ProsperoFailure.clear(reports);check(ProsperoFailure.read(reports)==null,"clean exit");
+ }
  public static void main(String[]args)throws Exception {
+  usageAndReports(Path.of(args[0]).resolve("inventory"));
   var friendly=ProsperoLauncher.class.getDeclaredMethod("friendly",Exception.class);friendly.setAccessible(true);
   String[] reasons={"No space left on device","Disk quota exceeded","Permission denied","Read-only filesystem","Unclassified"};String[] codes={"ENOSPC","QUOTA","ACCESS","READ_ONLY","IO"};
   for(int i=0;i<reasons.length;i++){var error=new FileSystemException("/download0/ProsperoCraft/cache/public-file",null,reasons[i]);if(!ProsperoStorage.code(error).equals(codes[i]))throw new AssertionError("wrong category");String message=(String)friendly.invoke(null,error);if(i<2&&(!message.contains("App storage")||!message.contains("loader metadata")||message.contains("4GiB")))throw new AssertionError("misleading full-console error");}

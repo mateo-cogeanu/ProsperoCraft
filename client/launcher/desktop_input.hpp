@@ -37,6 +37,11 @@ inline unsigned pointer_command(int page,int kind,int target,bool click){return 
 struct DesktopHit {int kind=-1,target=0;};
 inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide=0,bool offline=false,bool installed=false,bool shader=false,bool local_profiles=false,bool servers=false,int settings_offset=0,bool server_select=true,bool server_action=true){
  auto box=[&](int a,int b,int w,int h){return x>=a&&x<a+w&&y>=b&&y<b+h;};
+ if(page==18){
+  if(box(136,807,790,76))return {3,0};
+  if(box(958,807,822,76))return {3,1};
+  return {};
+ }
  bool modal=page==server_settings_page||page==6||(page>=7&&page<=11)||page==14||page==15;
  const int* tx=servers?server_tab_x:standard_tab_x;
  const int* widths=servers?server_tab_width:standard_tab_width;

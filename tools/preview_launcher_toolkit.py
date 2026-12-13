@@ -120,6 +120,14 @@ page_preview=r'''
   field(93,"8");field(123,"LIST");settle_preview();save_scene("installed-list");
   field(93,"12");field(123,"GRID");settle_preview();save_scene("installed-grid");
   field(103,"");field(123,"");field(124,"");field(11,"0");
+  field(11,"18");field(12,"1");field(7,"D-PAD  Navigate     X  Select     CIRCLE  Back");field(15,"1");field(82,"READY");field(83,"5.3 GiB");field(84,"230.1 MiB");field(2,"");
+  const char* usage[]={"240 MiB","2.4 GiB","160 MiB","880 MiB","1.2 GiB","20 MiB","110 MiB","360 MiB"};
+  const char* bars[]={"98","1000","65","358","500","8","45","147"};
+  for(int n=0;n<8;n++){field(85+n,usage[n]);field(111+n,bars[n]);}
+  settle_preview();save_scene("storage-overview");
+  field(11,"4");field(12,"0");field(69,"SUPPORTED");field(15,"0");field(16,"Fabric 26.3");field(17,"26.3 / Fabric");field(6,"PLAY");
+  field(107,"Vitrail and Sodium may conflict");field(108,"Check both versions in Installed mods. Try disabling Vitrail before launching again.");
+  settle_preview();save_scene("failure-advice");field(107,"");field(108,"");field(11,"0");
   field(8,"PREPARING");field(2,"Scanning your library");field(7,"CIRCLE  Pause and use original library");
   field(21,"");field(30,"ON");settle_preview();save_scene("library-scanning");
   field(2,"Moving your library");field(20,"630");field(21,"MEASURED");field(104,"1");
