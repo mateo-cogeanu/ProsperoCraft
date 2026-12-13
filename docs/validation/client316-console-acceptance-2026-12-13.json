@@ -1,0 +1,13 @@
+{
+  "app_version": "01.000.316",
+  "title_id": "PPSA99874",
+  "package_sha256": "2d85a2fabd172f73efbf06e164cfe193f5778b13aa8eef3ac49d07c2e5f78af1",
+  "matching_build_source_commit": "6ec58f8e480b9eeec3a5278b67367fcab70cf05f",
+  "build_time_head": "40fb8f34de06bf86530283895e055645c38058c9",
+  "runtime_commit": "51089be1c190354ac1a01a0ac04316773a939a11",
+  "date": "2026-12-13",
+  "console_acceptance": "The maintainer tested build 316 on a physical PS5 and confirmed it works.",
+  "shader_confirmation": "The maintainer confirmed shader rendering on build 316.",
+  "scope": "The build audit records HEAD before the source changes were committed. The source commit above includes those changes. No separate per-version, endurance or full mod compatibility claim.",
+  "publication": "The maintainer authorized a ProsperoStore release of this build."
+}
