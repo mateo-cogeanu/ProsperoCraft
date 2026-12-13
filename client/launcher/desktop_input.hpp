@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
+#include <array>
 #include <algorithm>
 #include <cstdint>
 #include "../ports/sdl/ps5_hid.h"
@@ -35,7 +36,33 @@ inline constexpr int server_settings_panel_x(int column){return settings_x+colum
 // from activating a different screen after an asynchronous transition.
 inline unsigned pointer_command(int page,int kind,int target,bool click){return 0x10000000u|(unsigned(page)<<20)|(unsigned(kind)<<16)|(click?0x8000:0)|unsigned(target);}
 struct DesktopHit {int kind=-1,target=0;};
-inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide=0,bool offline=false,bool installed=false,bool shader=false,bool local_profiles=false,bool servers=false,int settings_offset=0,bool server_select=true,bool server_action=true){
+struct SearchButton {int row,x,width;};
+inline std::array<SearchButton,5> search_toolbar(bool shaders){
+ return {{{0,70,shaders?400:780},{1,shaders?490:870,360},{3,shaders?870:1250,270},
+          {16,1160,shaders?360:0},{17,1540,300}}};
+}
+inline DesktopHit search_toolbar_hit(bool shader,int x,int y){
+ if(y>=258&&y<334)for(auto item:search_toolbar(shader))
+  if(x>=item.x&&x<item.x+item.width)return {3,item.row};
+ return {};
+}
+inline DesktopHit content_hit(int x,int y,int count,bool local,bool grid,bool mods,bool shader){
+ if(y>=258&&y<334){
+  if(!local)return search_toolbar_hit(shader,x,y);
+  if(x>=70&&x<(mods?835:1165))return {3,0};
+  if(mods&&x>=855&&x<1165)return {3,1};
+  if(x>=1185&&x<1495)return {3,2};
+  if(x>=1515&&x<1840)return {3,3};
+ }
+ for(int i=0;i<count;++i){
+  int dx=x-70-(grid?i%4*440:0),dy=y-352-(grid?i/4*184:i*69),w=grid?424:1744;
+  if(dx<0||dx>=w||dy<0||dy>=(grid?168:61))continue;
+  int ry=dy-(grid?106:7);
+  return {3,(local&&dx>=w-272&&dx<w-12&&ry>=0&&ry<46?20:4)+i};
+ }
+ return {};
+}
+inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide=0,bool offline=false,bool installed=false,bool shader=false,bool local_profiles=false,bool servers=false,int settings_offset=0,bool server_select=true,bool server_action=true,bool vanilla=false,bool grid=false,bool mods=false){
  auto box=[&](int a,int b,int w,int h){return x>=a&&x<a+w&&y>=b&&y<b+h;};
  if(page==18){
   if(box(136,807,790,76))return {3,0};
@@ -46,6 +73,7 @@ inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide
  const int* tx=servers?server_tab_x:standard_tab_x;
  const int* widths=servers?server_tab_width:standard_tab_width;
  if(!modal)for(int i=0;i<(servers?4:3);i++)if(box(tx[i],52,widths[i],68))return {0,slot_tab(i,servers)};
+ if(page==12)return content_hit(x,y,count,installed,grid,mods,shader);
  if(page==16){
   if(server_select){
    for(int i=0;i<server_rows&&first+i<count;i++)
@@ -77,11 +105,10 @@ inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide
  }
  if(page==3){for(int i=0;i<(local_profiles?3:1);i++)if(box(1140,366+i*100,700,76))return {3,i};}
  if(page==4){for(int i=0;i<(offline?4:3);i++)if(box(760,505+i*100,1080,76))return {3,i};}
- if(page==5){if(box(760,310,1080,96))return {3,0};if(box(760,420,1080,96))return {3,1};int rows[]={2,3,4,7};for(int i=0;i<4;i++)if(box(760+i%2*560,535+i/2*95,520,76))return {3,rows[i]};if(box(760,725,1080,76))return {3,8};if(box(760,820,520,76))return {3,5};if(box(1320,820,520,76))return {3,6};}
+ if(page==5){if(box(760,310,1080,96))return {3,0};if(box(760,420,1080,96))return {3,1};if(vanilla&&box(760,535,1080,76))return {3,3};int rows[]={2,3,4,7};for(int i=0;i<4;i++)if(box(760+i%2*560,535+i/2*95,520,76))return {3,rows[i]};if(box(760,725,1080,76))return {3,8};if(box(760,820,520,76))return {3,5};if(box(1320,820,520,76))return {3,6};}
  if(page==7){if(box(240,773,330,76))return {3,1};if(box(680,773,430,76))return {3,0};}
  if(page==11){if(box(78,850,330,76))return {3,1};if(box(470,850,610,76))return {3,0};}
  if(page==14){if(box(760,740,520,76))return {3,0};if(box(1320,740,520,76))return {3,1};}
- if(page==12){if(box(70,325,1010,76))return {3,0};if(box(1120,325,720,76))return {3,1};if(box(70,435,330,76))return {3,2};if(box(430,435,330,76))return {3,3};if(shader&&box(800,435,470,76))return {3,11};if(box(1320,435,520,76))return {3,10};for(int i=0;i<count&&i<4;i++)if(box(70,535+i*92,1770,86))return {3,installed&&x>=1500?20+i:4+i};}
  return {};
 }
 inline char desktop_char(unsigned k,bool shift,bool caps){

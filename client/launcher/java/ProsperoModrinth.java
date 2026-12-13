@@ -40,14 +40,15 @@ final class ProsperoModrinth {
   catch(Exception unavailable){return false;}
  }
  static String array(String s){return new Gson().toJson(List.of(s));}
+ static final int SEARCH_LIMIT=32;
  Results search(Kind kind,String game,String loader,String query,int offset,BooleanSupplier cancel)throws Exception {
   if(!ProsperoVersions.valid(game))throw new IOException("Invalid content game version");if(query.length()>80||offset<0||offset>100000)throw new IOException("Invalid content search");
   if(kind==Kind.MOD&&!loader.equals("fabric"))return new Results(List.of(),0);
   var facets=new ArrayList<List<String>>();facets.add(List.of("project_type:"+kind.type));facets.add(List.of("versions:"+game));
   if(kind==Kind.MOD){facets.add(List.of("categories:fabric"));facets.add(List.of("client_side:required","client_side:optional"));}
-  String url=API+"search?index=downloads&limit=4&offset="+offset+"&query="+ProsperoDownloads.encode(query)+"&facets="+ProsperoDownloads.encode(new Gson().toJson(facets));
+  String url=API+"search?index=downloads&limit="+SEARCH_LIMIT+"&offset="+offset+"&query="+ProsperoDownloads.encode(query)+"&facets="+ProsperoDownloads.encode(new Gson().toJson(facets));
   var data=download.json(url,cancel).getAsJsonObject();ArrayList<Hit> hits=new ArrayList<>();
-  for(var item:data.getAsJsonArray("hits")){var row=item.getAsJsonObject();String project=row.get("project_id").getAsString();id(project);hits.add(new Hit(project,row.get("title").getAsString(),ProsperoDownloads.text(row,"description"),row.get("downloads").getAsLong(),ProsperoDownloads.text(row,"icon_url")));if(hits.size()==4)break;}
+  for(var item:data.getAsJsonArray("hits")){var row=item.getAsJsonObject();String project=row.get("project_id").getAsString();id(project);hits.add(new Hit(project,row.get("title").getAsString(),ProsperoDownloads.text(row,"description"),row.get("downloads").getAsLong(),ProsperoDownloads.text(row,"icon_url")));if(hits.size()==SEARCH_LIMIT)break;}
   return new Results(List.copyOf(hits),data.get("total_hits").getAsInt());
  }
  // Installed lists use the actual instance folders, including manually added files.

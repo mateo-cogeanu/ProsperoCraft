@@ -57,7 +57,7 @@ inline void swap_page_fields()noexcept{fields.text.swap(outgoing_fields.text);fi
 inline PageTurn page_turn{},card_open{};inline int opening_slot=0;inline bool card_reverse=false;inline Glide list_scroll{},tab_x{},tab_w{};inline bool tabs_ready=false;inline int page_direction=1;inline std::uint64_t page_direction_at=0;inline unsigned trigger_held=0;inline int list_page=-1;
 struct ScrollRow {int index=-1;std::array<char,512> text{};};
 inline std::array<ScrollRow,32> scroll_rows{};
-inline Glide settings_scroll{},installed_scroll{};inline Fields prior_installed{};
+inline Glide settings_scroll{},content_scroll{};inline Fields prior_content{};
 inline void cache_scroll_rows()noexcept{
  int page=std::atoi(fields[11].data());if(page!=10&&page!=13)return;
  if(list_page!=page){list_page=page;for(auto& r:scroll_rows)r.index=-1;list_scroll.snap(float(std::atoi(fields[84].data())));}
@@ -306,7 +306,8 @@ inline void compose_content(Canvas& c) noexcept {
   label(c,70,185+slide,page==1?"Create instance":"Instance settings",64);
   c.rounded(70,338+slide,620,548,28,ink(0x10221c));block(c,275,402+slide,204,page==1?number(24):number(18));title(c,105,690+slide,page==1?fields[22].data():fields[16].data(),42,540);label(c,108,761+slide,"JAVA EDITION / INSTANCE",24,0x8db69a);
   if(page==1){row_control(c,320+slide,"VERSION",fields[23].data(),row==0);row_control(c,430+slide,"LOADER",fields[82].data(),row==1,true);row_control(c,540+slide,"NAME",fields[22].data(),row==2);row_control(c,650+slide,"ICON","Choose instance icon",row==3);action(c,760,774+slide,1080,"CREATE & DOWNLOAD",row==4,true);wrap(c,790,884+slide,fields[70].data(),1000,1);}
-  else{row_control(c,310+slide,"INSTANCE NAME",fields[16].data(),row==0);row_control(c,420+slide,"INSTANCE ICON","Choose instance icon",row==1);action(c,760,535+slide,520,"MODS",row==2);action(c,1320,535+slide,520,"SHADERS",row==3);action(c,760,630+slide,520,"RESOURCE PACKS",row==4);action(c,1320,630+slide,520,"DUPLICATE INSTANCE",row==7);action(c,760,820+slide,520,"DONE",row==5,true);action(c,1320,820+slide,520,"DELETE INSTANCE",row==6);action(c,760,725+slide,1080,"BROWSER UPLOADS",row==8);}
+  else{row_control(c,310+slide,"INSTANCE NAME",fields[16].data(),row==0);row_control(c,420+slide,"INSTANCE ICON","Choose instance icon",row==1);if(!std::strcmp(fields[103].data(),"VANILLA"))action(c,760,535+slide,1080,"SHADERS",row==3);
+  else{action(c,760,535+slide,520,"MODS",row==2);action(c,1320,535+slide,520,"SHADERS",row==3);}action(c,760,630+slide,520,"RESOURCE PACKS",row==4);action(c,1320,630+slide,520,"DUPLICATE INSTANCE",row==7);action(c,760,820+slide,520,"DONE",row==5,true);action(c,1320,820+slide,520,"DELETE INSTANCE",row==6);action(c,760,725+slide,1080,"BROWSER UPLOADS",row==8);}
  }else if(page==15){
   label(c,70,185,"Browser management",54);title(c,75,265,fields[16].data(),30,1700);
   label(c,75,345,fields[107].data(),30,0xa9eab6);
@@ -325,26 +326,37 @@ inline void compose_content(Canvas& c) noexcept {
   action(c,760,740,520,"CANCEL",row==0,true);action(c,1320,740,520,"UNINSTALL",row==1);
  }else if(page==13){
   scrolling_list(c,false);
- }else if(page==12&&std::strcmp(fields[103].data(),"INSTALLED")==0){
-  const bool grid=!std::strcmp(fields[123].data(),"GRID"),mods=fields[124][0];
+ }else if(page==12){
+  const bool local=!std::strcmp(fields[103].data(),"INSTALLED");
+  const bool grid=!std::strcmp(fields[123].data(),"GRID"),mods=local&&fields[124][0];
+  const bool shader=!std::strcmp(fields[82].data(),"Shaders");
   const int cols=grid?4:1,pitch=grid?184:69,first=number(84)/cols;
-  char heading[120];std::snprintf(heading,sizeof heading,"%s   /   Installed",fields[82].data());
+  char heading[120];std::snprintf(heading,sizeof heading,"%s   /   %s",fields[82].data(),local?"Installed":"Modrinth");
   title(c,70,178,heading,56,1430);
-  char count[64];std::snprintf(count,sizeof count,"%d %s",number(83),number(83)==1?"file":"files");
-  title(c,1640,202,count,25,200,0x9cb9a7);
-  action(c,70,258,mods?765:1095,fields[92].data(),row==0);
-  if(mods)action(c,855,258,310,fields[124].data(),row==1);
-  action(c,1185,258,310,grid?"List view":"Grid view",row==2);
-  action(c,1515,258,325,"Browse",row==3,true);
+  char count[64];std::snprintf(count,sizeof count,"%d %s",number(83),local?(number(83)==1?"file":"files"):(number(83)==1?"result":"results"));
+  label(c,1840-int(Canvas::text_width(count,25)),202,count,25,0x9cb9a7);
+  if(local){
+   action(c,70,258,mods?765:1095,fields[92].data(),row==0);
+   if(mods)action(c,855,258,310,fields[124].data(),row==1);
+   action(c,1185,258,310,grid?"List view":"Grid view",row==2);
+   action(c,1515,258,325,"Browse",row==3,true);
+  }else{
+   char queue[64];std::snprintf(queue,sizeof queue,"Download all (%d)",number(91));
+   for(auto item:search_toolbar(shader)){
+    if(!item.width)continue;
+    const char* text=item.row==0?fields[92].data():item.row==1?queue:item.row==3?(grid?"List view":"Grid view"):item.row==16?fields[95].data():"Installed";
+    action(c,item.x,258,item.width,text,row==item.row,item.row==1&&number(91)>0);
+   }
+  }
   float position=float(first);
 #ifdef PROSPERO_TOOLKIT
   if(!prospero_ui::outgoing){
-   position=installed_scroll.value(now_ms());
-   if(installed_scroll.moving(now_ms()))animating=true;
+   position=content_scroll.value(now_ms());
+   if(content_scroll.moving(now_ms()))animating=true;
   }
   auto& list=prospero_ui::surface->list;list.push_clip({60,348,1800,554});
 #endif
-  if(!number(93)&&std::strcmp(fields[64].data(),"BUSY"))title(c,90,420,"No files to show. Check your filters or browse for more.",30,1650,0x9cb9a7);
+  if(!number(93)&&std::strcmp(fields[64].data(),"BUSY"))title(c,90,420,local?"No files to show. Check your filters or browse for more.":"No results. Try a different search.",30,1650,0x9cb9a7);
   for(int line=int(position);line<=int(position)+(grid?3:8);++line){
    int y=352+int((line-position)*pitch);
    if(y>=902)continue;
@@ -353,14 +365,14 @@ inline void compose_content(Canvas& c) noexcept {
     const Fields* src=&fields;
 #ifdef PROSPERO_TOOLKIT
     if(i<0||i>=number(93)){
-     src=&prior_installed;k=line*cols+col-std::atoi((*src)[84].data());
+     src=&prior_content;k=line*cols+col-std::atoi((*src)[84].data());
      if(position==first||k<0||k>=std::atoi((*src)[93].data()))continue;
     }
 #else
     if(i<0||i>=number(93))continue;
 #endif
     const char* name=(*src)[111+k].data();if(std::strlen(name)<4)continue;
-    const bool disabled=name[1]=='D',active=src==&fields&&row==4+i,remove=src==&fields&&row==20+i;
+    const bool disabled=name[1]=='D',active=src==&fields&&row==4+i,remove=local&&src==&fields&&row==20+i;
     int x=70+col*440,w=grid?424:1744,h=grid?168:61;
     if(active)selection(c,x,y,w,h);
 #ifdef PROSPERO_TOOLKIT
@@ -371,7 +383,14 @@ inline void compose_content(Canvas& c) noexcept {
     content_icon(c,x+14,y+(grid?16:9),grid?80:42,(*src)[k<6?96+k:125+k-6].data());
     title(c,x+(grid?110:76),y+(grid?24:17),name+4,24,grid?294:1230);
     if(mods)title(c,x+(grid?110:1320),y+(grid?62:20),disabled?"Disabled":"Enabled",21,170,disabled?0x91ad9b:0xb6f2be);
-    action(c,x+w-272,y+(grid?106:7),260,"Uninstall",remove,false,46);
+    if(local)action(c,x+w-272,y+(grid?106:7),260,"Uninstall",remove,false,46);
+    else{
+     bool checked=name[1]=='X',installed=name[1]=='I';
+     title(c,x+(grid?110:1260),y+(grid?62:20),(*src)[32+k].data(),21,grid?294:245,0x9cb9a7);
+     int tagX=x+(grid?16:1530),tagY=y+(grid?110:10);
+     c.rounded(tagX,tagY,180,42,18,ink(checked?0xb6f2be:0x294138));
+     title(c,tagX+22,tagY+7,installed?"Uninstall":checked?"Queued":"+ Add",23,148,checked?0x10221c:0xeaf0e8);
+    }
    }
   }
 #ifdef PROSPERO_TOOLKIT
@@ -380,31 +399,7 @@ inline void compose_content(Canvas& c) noexcept {
   int slot=row>=20?row-20:row-4;
   if(slot>=0&&slot<number(93))title(c,76,914,fields[111+slot].data()+4,22,1210,0x9cb9a7);
 
- }else if(page==12){
-  title(c,70,185,fields[82].data(),64,1500);title(c,75,270,fields[70].data(),24,1770,0x91ad9b);
-  action(c,70,325,1010,fields[92].data(),row==0,true);char queue[80];std::snprintf(queue,sizeof(queue),"DOWNLOAD ALL (%s)",fields[91].data());action(c,1120,325,720,queue,row==1,true);
-  action(c,70,435,330,"PREVIOUS",row==2);action(c,430,435,330,"NEXT",row==3);char count[100];std::snprintf(count,sizeof(count),"%d / %s results",number(84),fields[83].data());if(std::strcmp(fields[82].data(),"Shaders")==0)action(c,800,435,470,fields[95].data(),row==11);else label(c,800,461,count,24,0x91ad9b);action(c,1320,435,520,std::strcmp(fields[103].data(),"INSTALLED")==0?"BROWSE":"INSTALLED",row==10);
-  for(int i=0;i<number(93)&&i<4;i++){int y=535+i*92;if(row==i+4)selection(c,70,y,1770,86);
-#ifdef PROSPERO_TOOLKIT
-   c.control(70,y,1770,86,row==i+4,std::strcmp(fields[30].data(),"ON")!=0&&pressed_at&&now_ms()-pressed_at<110);
-#else
-   c.rounded(70,y,1770,86,12,ink(row==i+4?0x1e3c30:0x10251d));
-#endif
-   bool installed=std::strncmp(fields[85+i].data(),"[I]",3)==0,checked=installed||std::strncmp(fields[85+i].data(),"[X]",3)==0;
-#ifdef PROSPERO_TOOLKIT
-   c.toggle(4+i,82,y+23,checked,row==i+4,true);
-#else
-   c.rounded(82,y+23,40,40,8,ink(0x8fae9d));c.rounded(85,y+26,34,34,5,ink(0x142e23));if(checked){for(int n=0;n<9;n++)c.rectangle(90+n,y+42+n,5,5,static_cast<ps5::demo::Color>(ink(0xb6f2be)));for(int n=0;n<18;n++)c.rectangle(98+n,y+50-n,5,5,static_cast<ps5::demo::Color>(ink(0xb6f2be)));}
-#endif
-   content_icon(c,139,y+7,72,fields[96+i].data());const char* text=fields[85+i].data();if(std::strlen(text)>=4)text+=4;bool local_view=std::strcmp(fields[103].data(),"INSTALLED")==0;title(c,235,y+31,text,24,local_view?1210:installed?1350:1570);
-   if(local_view){
-#ifdef PROSPERO_TOOLKIT
-    if(row==20+i)selection(c,1500,y+18,320,51);c.button(1500,y+18,320,51,"UNINSTALL",row==20+i,false,std::strcmp(fields[30].data(),"ON")!=0&&pressed_at&&now_ms()-pressed_at<110);
-#else
-    if(row==20+i)selection(c,1500,y+18,320,51);c.rounded(1500,y+18,320,51,12,ink(0x284538));label(c,1570,y+31,"UNINSTALL",24);
-#endif
-   }else if(installed)label(c,1640,y+31,"INSTALLED",18,0xa9eab6);}
-
+  if(slot<0&&!local)title(c,76,914,fields[70].data(),22,1750,0x9cb9a7);
  }else if(page==18){
   const bool confirm=!std::strcmp(fields[82].data(),"CONFIRM");
   const bool ready=confirm||!std::strcmp(fields[82].data(),"READY");
@@ -907,26 +902,11 @@ inline void pointer_input(int x,int y,bool click)noexcept{
 #endif
   const std::string_view server_status=page==16?fields[83].data():"";
   auto hit=desktop_hit(page,x,y,page==0?number(14):page==16?number(91):number(84),page==0?number(13):page==12?number(93):page==16?number(92):number(83),layout_slide,std::strcmp(fields[71].data(),"OFFLINE")==0,std::strcmp(fields[103].data(),"INSTALLED")==0,std::strcmp(fields[82].data(),"Shaders")==0,std::strcmp(fields[71].data(),"LOCAL")==0,std::strcmp(fields[1].data(),"ON")==0,settings_offset,server_status=="SELECT",
-      server_status=="SELECT"||server_status=="EULA"||server_status=="RUNNING"||server_status=="STOPPED"||server_status=="FAILED");
-  if(page==12&&y>=155&&!std::strcmp(fields[103].data(),"INSTALLED")){
-   hit={};
-   if(y>=258&&y<334){
-    if(x>=70&&x<(fields[124][0]?835:1165))hit={3,0};
-    if(fields[124][0]&&x>=855&&x<1165)hit={3,1};
-    if(x>=1185&&x<1495)hit={3,2};
-    if(x>=1515&&x<1840)hit={3,3};
-   }
-   const bool grid=!std::strcmp(fields[123].data(),"GRID");
-   for(int i=0;i<number(93);++i){
-    int dx=x-70-(grid?i%4*440:0),dy=y-352-(grid?i/4*184:i*69),w=grid?424:1744;
-    if(dx<0||dx>=w||dy<0||dy>=(grid?168:61))continue;
-    int ry=dy-(grid?106:7);
-    hit={3,(dx>=w-272&&dx<w-12&&ry>=0&&ry<46?20:4)+i};
-   }
+      server_status=="SELECT"||server_status=="EULA"||server_status=="RUNNING"||server_status=="STOPPED"||server_status=="FAILED",!std::strcmp(fields[103].data(),"VANILLA"),
+      !std::strcmp(fields[123].data(),"GRID"),fields[124][0]);
 #ifdef PROSPERO_TOOLKIT
-   if(installed_scroll.moving(now_ms()))hit={};
+  if(page==12&&y>=155&&content_scroll.moving(now_ms()))hit={};
 #endif
-  }
   if(page==0&&y>=495&&y<585){if(x>=5&&x<58&&number(14)>0)hit={5,0};if(x>=1862&&x<1915&&number(14)+8<number(13))hit={5,1};}
 #ifdef PROSPERO_TOOLKIT
   if(page_turn.moving(now_ms()))hit={};
@@ -949,7 +929,7 @@ inline bool update() noexcept {
  const auto current_time=now_ms();bool connection_changed=false;
  const int input_page=number(11);
  const bool page_triggers=input_page==0||input_page==8||input_page==12;
- const bool scrolling=input_page==2||(input_page==12&&!std::strcmp(fields[103].data(),"INSTALLED"));
+ const bool scrolling=input_page==2||input_page==12;
  if(!scrolling)settings_stick.clear();
  if(count<0||count>64){pad_connected=false;navigation.clear();settings_stick.clear();}
  else for(int i=0;i<count;++i){
@@ -1010,15 +990,15 @@ inline bool update() noexcept {
     outgoing_fields=fields;page_turn.start(now_ms()-page_direction_at<400&&((before==0&&after==0)||std::strcmp(fields[12].data(),published[12].data())!=0)?page_direction:(b>=a?1:-1),now_ms(),std::strcmp(published[30].data(),"ON")==0);focus.initialized=false;list_page=-1;
    }
    if(before!=2&&after==2)settings_scroll.snap(float(std::atoi(published[84].data())*settings_pitch));
-   if(after==12&&!std::strcmp(published[103].data(),"INSTALLED")){
+   if(after==12){
     int cols=!std::strcmp(published[123].data(),"GRID")?4:1;
     int first=std::atoi(published[84].data())/cols;
-    if(before!=12||std::strcmp(fields[103].data(),"INSTALLED")||std::strcmp(fields[123].data(),published[123].data())||
+    if(before!=12||std::strcmp(fields[103].data(),published[103].data())||std::strcmp(fields[123].data(),published[123].data())||
        std::strcmp(fields[124].data(),published[124].data())||std::abs(first-number(84)/cols)>1)
-     installed_scroll.snap(float(first));
+     content_scroll.snap(float(first));
     else if(first!=number(84)/cols){
-     prior_installed=fields;installed_scroll.snap(float(number(84)/cols));
-     installed_scroll.duration=105;installed_scroll.to(float(first),now_ms(),!std::strcmp(published[30].data(),"ON"));
+     prior_content=fields;content_scroll.snap(float(number(84)/cols));
+     content_scroll.duration=105;content_scroll.to(float(first),now_ms(),!std::strcmp(published[30].data(),"ON"));
     }
    }
    fields=published;cache_scroll_rows();

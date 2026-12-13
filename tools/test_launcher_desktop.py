@@ -99,7 +99,15 @@ int main(){
  assert(desktop_hit(3,1200,580,0,0,0,false,false,false,true).target==2);
  assert(desktop_hit(3,1200,480,0,0).kind==-1);
  assert(desktop_hit(0,70,342,0,2).target==0);assert(desktop_hit(0,69,342,0,2).kind==-1);assert(desktop_hit(0,520,342,0,2).target==1);assert(desktop_hit(0,491,342,0,2).kind==-1);
- assert(desktop_hit(5,110,805,0,0).kind==-1);assert(desktop_hit(5,800,760,0,0).target==8);assert(desktop_hit(5,1400,760,0,0).target==8);assert(desktop_hit(5,800,850,0,0).target==5);assert(desktop_hit(5,1400,850,0,0).target==6);assert(desktop_hit(6,900,70,0,0).kind==-1);assert(desktop_hit(10,300,285,8,20).target==8);assert(desktop_hit(5,1350,650,0,0).target==7);assert(desktop_hit(12,1600,550,0,1,0,false,true).target==20);
+ assert(desktop_hit(5,110,805,0,0).kind==-1);assert(desktop_hit(5,800,760,0,0).target==8);assert(desktop_hit(5,1400,760,0,0).target==8);assert(desktop_hit(5,800,850,0,0).target==5);assert(desktop_hit(5,1400,850,0,0).target==6);assert(desktop_hit(6,900,70,0,0).kind==-1);assert(desktop_hit(10,300,285,8,20).target==8);assert(desktop_hit(5,1350,650,0,0).target==7);assert(content_hit(1600,370,1,true,false,true,false).target==20);
+ for(int i=0;i<12;i++){
+  int x=70+i%4*440+280,y=352+i/4*184+128;
+  assert(desktop_hit(12,x,y,0,12,0,false,true,false,false,false,0,true,true,false,true,true).target==20+i);
+  assert(desktop_hit(12,x,y,0,12,0,false,false,false,false,false,0,true,true,false,true,false).target==4+i);
+ }
+ assert(content_hit(1300,290,0,false,true,false,true).target==16);
+ assert(desktop_hit(5,800,550,0,0,0,false,false,false,false,false,0,true,true,true).target==3);
+ assert(desktop_hit(5,800,550,0,0).target==2);
  assert(desktop_hit(2,1000,70,0,10,0,false,false,false,false,true).target==3);assert(desktop_hit(2,1400,70,0,10,0,false,false,false,false,true).target==1);
  assert(desktop_hit(2,1700,70,0,10,0,false,false,false,false,true).target==2);
  assert(desktop_hit(2,1700,70,0,10).target==2);

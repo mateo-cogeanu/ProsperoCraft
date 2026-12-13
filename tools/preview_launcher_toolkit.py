@@ -119,6 +119,11 @@ page_preview=r'''
   for(int n=0;n<12;n++)field(111+n,((n==3?"[D] ":"[I] ")+std::string(installed_names[n])).c_str());
   field(93,"8");field(123,"LIST");settle_preview();save_scene("installed-list");
   field(93,"12");field(123,"GRID");settle_preview();save_scene("installed-grid");
+  field(103,"BROWSE");field(124,"");field(91,"2");field(92,"Search Modrinth…");field(2,"");field(7,"D-PAD  Navigate     X  Select     L2 / R2  Jump     CIRCLE  Back");
+  for(int n=0;n<12;n++){field(111+n,((n==1?"[I] ":n==2||n==4?"[X] ":"[ ] ")+std::string(installed_names[n])).c_str());field(32+n,"12,345,678 downloads");}
+  settle_preview();save_scene("search-grid");
+  field(123,"LIST");field(93,"8");field(82,"Shaders");field(95,"SHADOWS: 100%");settle_preview();save_scene("search-list");
+  field(11,"5");field(7,"D-PAD  Navigate     X  Select     CIRCLE  Back");field(103,"VANILLA");field(16,"Vanilla 26.3");field(15,"3");settle_preview();save_scene("vanilla-settings");
   field(103,"");field(123,"");field(124,"");field(11,"0");
   field(11,"18");field(12,"1");field(7,"D-PAD  Navigate     X  Select     CIRCLE  Back");field(15,"1");field(82,"READY");field(83,"5.3 GiB");field(84,"230.1 MiB");field(2,"");
   const char* usage[]={"240 MiB","2.4 GiB","160 MiB","880 MiB","1.2 GiB","20 MiB","110 MiB","360 MiB"};
