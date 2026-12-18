@@ -25,3 +25,23 @@ incremental ZIP entries match the full signed package byte for byte.
 
 Physical PS5 verification is pending. Start row 1 and then row 2. Check
 whether Minecraft reaches the title screen.
+
+## PS5 result and follow-up, 2026-12-18
+
+Row 2 crashed. The 052 bootstrap marker, matching symbols and runtime anchor
+identify a load bias of `0x400000`. The first display flip succeeded and
+Java reached OpenAL initialization. The signal 4 PC at image offset
+`0xab6de9` is the allocation failure trap in scalar `operator new`.
+The stack recorder measures offsets from the text start at `0x10`.
+Adding that offset gives return sites `0x1ae169e` and `0xc05cd2`.
+The caller chain is OpenAL `ReadALConfig` → SDK `path::lexically_normal`
+→ a 768-byte allocation. This is a different call from 051's file buffer.
+The trace does not establish why process malloc returned null.
+
+The follow-up gives OpenAL private SDK path, filesystem operations and
+string functions. Their allocation and release calls use the paired OpenAL
+operators. The original process operators remain available to unrelated code.
+The final link check rejects the old 052 executable and passes the unsigned
+Java 17 LWJGL 3.3.1 and 3.3.2 and Java 21 LWJGL 3.3.3 links. Console
+validation of this change is pending. Check for title screen, audio output
+and shutdown on hardware before reporting success.

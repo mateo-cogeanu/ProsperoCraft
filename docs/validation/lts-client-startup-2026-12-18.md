@@ -31,7 +31,7 @@ For each matching binding, use `tools/prepare_lts_native.py` with the matching c
 
 ## Pending hardware work
 
-Retrieve the last Java 17 probe 052 reports before rerunning it. The last available native failure was in 051 during OpenAL configuration reading. The Java 21 class-image change addresses a separate allocation path. The existing installable demo still targets Java 17 and Minecraft 1.20. The new source selects startup paths by JNI generation and restricts the exception trace extension to the Java 17 VM that exports it. A Java 21 title still needs dedicated packaging, matching game assets, diagnostics and hardware testing. Do not mark any new version playable from these checks.
+The [052 console result](client-java17-bootstrap-052-build.md#ps5-result-and-follow-up-2026-12-18) identified another allocation failure in OpenAL path normalization. The scoped fix still needs a hardware run. The Java 21 class-image change addresses a separate allocation path. The existing installable demo still targets Java 17 and Minecraft 1.20. The new source selects startup paths by JNI generation and restricts the exception trace extension to the Java 17 VM that exports it. A Java 21 title still needs dedicated packaging, matching game assets, diagnostics and hardware testing. Do not mark any new version playable from these checks.
 
 ## Offline demo asset staging
 

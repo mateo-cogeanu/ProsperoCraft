@@ -17,6 +17,52 @@ from verify_client_120 import prepare_assets
 from build_lwjgl333 import sha
 
 
+def scope_openal_paths(openal, work, llvm, sdk):
+    """Keep SDK path temporaries and returned strings on OpenAL's heap."""
+    tools = llvm / 'bin'
+    archive = sdk / 'target/lib/libc++.a'
+    scalar = {'_Znwm', '_ZdlPv'}
+    array = {'_Znam', '_ZdaPv'}
+    functions = set()
+    objects = []
+
+    def symbols(path, flag):
+        output = subprocess.check_output([tools / 'llvm-nm', '-g', flag, path], text=True)
+        return [(cols[-2], cols[-1]) for line in output.splitlines() if (cols := line.split())]
+
+    def imports(path):
+        return {name for _, name in symbols(path, '--undefined-only')}
+
+    # A path can allocate in operations.cpp, grow in string.cpp and be
+    # destroyed in OpenAL. Redirect both ends without replacing libc++ for
+    # the JVM or the launcher. Keep shared RTTI and exception identities.
+    for unit in ('path', 'operations', 'string'):
+        obj = work / f'openal-sdk-{unit}.o'
+        with obj.open('xb') as out:
+            subprocess.run([tools / 'llvm-ar', 'p', archive, unit + '.cpp.o'], stdout=out, check=True)
+        allocations = {s for s in imports(obj) if s.startswith(('_Zn', '_Zd'))}
+        if allocations != (scalar | array if unit == 'operations' else scalar):
+            raise ValueError(f'Review SDK {unit} allocation and release calls')
+        functions.update(name for kind, name in symbols(obj, '--defined-only') if kind in ('T', 'W'))
+        objects.append(obj)
+
+    normalize = '_ZNKSt3__14__fs10filesystem4path16lexically_normalEv'
+    required = {s for s in imports(openal) if 'filesystem' in s or s.startswith('_ZNSt3__112basic_stringI')}
+    if normalize not in required or not required <= functions:
+        raise ValueError('Review OpenAL SDK path and string dependencies')
+    names = work / 'openal-sdk-symbols.txt'
+    names.write_text(''.join(f'{name} ps5openal_sdk_{name}\n' for name in sorted(functions)) +
+                     ''.join(f'{name} ps5openal_{name}\n' for name in sorted(scalar | array)))
+    result = []
+    for obj in [openal, *objects]:
+        target = work / (obj.stem + '-private.o')
+        subprocess.run([tools / 'llvm-objcopy', '--redefine-syms=' + str(names), obj, target], check=True)
+        if imports(target) & (functions | scalar | array):
+            raise ValueError(f'Unscoped OpenAL dependency in {obj.name}')
+        result.append(target)
+    return result
+
+
 def graphics_options(bindings, work, llvm, runtime, sdk):
     pins = json.loads((ROOT / 'client/java17_bootstrap/graphics-pins.json').read_text())
     inputs = {}
@@ -47,6 +93,9 @@ def graphics_options(bindings, work, llvm, runtime, sdk):
     for group in ('ps5clientgpu', 'ps5glfw', 'ps5zink'):
         options += ['--library', f'{group}={inputs[group]}']
     openal, operators = scope_cpp_allocator(inputs['ps5openal'], 'openal', work, llvm, runtime, sdk)
+    openal, *helpers = scope_openal_paths(openal, work, llvm, sdk)
+    for helper in helpers:
+        options += ['--link-object', str(helper)]
     options += ['--library', f'ps5openal={openal}', '--link-object', str(operators)]
     for name, path in inputs.items():
         if name.endswith('.so'):

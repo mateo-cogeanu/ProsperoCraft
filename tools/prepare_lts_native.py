@@ -15,6 +15,23 @@ from package_java17_bootstrap import (graphics_options, scope_lwjgl_allocator,
                                       scope_openal_filebuf, stage_openal_iostream)
 
 
+def check_openal_paths(llvm, elf):
+    """Check the final call chain that trapped on the PS5 in probe 052."""
+    normalize = 'ps5openal_sdk__ZNKSt3__14__fs10filesystem4path16lexically_normalEv'
+
+    def calls(name):
+        text = subprocess.check_output([llvm / 'llvm-objdump', '-d', '--disassemble-symbols=' + name,
+                                        elf], text=True)
+        return {line.split('<')[-1].split('>')[0] for line in text.splitlines()
+                if 'callq' in line and '<' in line}
+
+    config = calls('_Z12ReadALConfigv')
+    paths = calls(normalize)
+    if (normalize not in config or not {'ps5openal__Znwm', 'ps5openal__ZdlPv'} <= paths
+            or {'_Znwm', '_ZdlPv', '_Znam', '_ZdaPv'} & (config | paths)):
+        raise ValueError('OpenAL configuration path escaped its paired allocation operators')
+
+
 def link_check(runtime, llvm, sdk, work, major, native_tool, layout, stubs, target, group):
     """Dry link with the reviewed 052 section layout. Do not sign or install a title."""
     if sha(layout) != '6223fdc677b88f5d52c9c4889cdf12534e73d40c0925f1fe21b93f7b2dee1260':
@@ -55,9 +72,12 @@ def link_check(runtime, llvm, sdk, work, major, native_tool, layout, stubs, targ
     definitions = {line.split()[-1] for line in text.splitlines() if line.strip()}
     required = {'JNI_CreateJavaVM', 'JVM_PS5AllocateNativeScratch', 'JVM_PS5ReleaseNativeScratch',
                 '__wrap_pthread_create', '__wrap_pthread_join', 'ps5openal__Znam', 'ps5openal__ZdaPv',
+                'ps5openal__Znwm', 'ps5openal__ZdlPv',
+                'ps5openal_sdk__ZNKSt3__14__fs10filesystem4path16lexically_normalEv',
                 'Java_prosperocraft_' + group + '_Bootstrap_nativeInterfaceSize'}
     if required - definitions:
         raise ValueError(f'Incomplete target link: {sorted(required - definitions)}')
+    check_openal_paths(llvm, elf)
     return sha(elf)
 
 
@@ -125,6 +145,8 @@ def main():
     undefined = symbols('--undefined-only')
     expected = {'JNI_CreateJavaVM', 'glfwInit', 'alcOpenDevice', 'client_wsi_videoout_prepare',
                 'ps5openal__Znam', 'ps5openal__ZdaPv',
+                'ps5openal__Znwm', 'ps5openal__ZdlPv',
+                'ps5openal_sdk__ZNKSt3__14__fs10filesystem4path16lexically_normalEv',
                 *('Java_prosperocraft_' + group + '_Bootstrap_' + method for method in
                   ['beginShutdown', 'nativeInterfaceSize', 'nativeGetVersion'])}
     expected.update(('JVM_PS5AllocateNativeScratch', 'JVM_PS5ReleaseNativeScratch'))
