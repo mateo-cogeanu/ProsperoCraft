@@ -4,7 +4,6 @@
 Official publisher inputs stay local. No account, menu/world, release or Store action.
 """
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -13,24 +12,9 @@ import sys
 
 from host_toolchain import ROOT, java_home
 from prepare_client_261 import verified
-from lts_client_inputs import stage_client
-from verify_client_120 import prepare_assets, validate_metadata
+from lts_client_inputs import clients, stage_client
+from verify_client_120 import prepare_assets
 from build_lwjgl333 import sha
-
-
-def metadata_120(cache, *, offline):
-    row = json.loads((ROOT / 'client/1.20.lock.json').read_text())['versions'][0]
-    if row['id'] != '1.20' or row['javaMajor'] != 17:
-        raise ValueError('Reviewed original 1.20 / Java 17 inputs required')
-    data = verified(row['metadata'], cache / '1.20.json', offline=offline)
-    return validate_metadata(row, data)
-
-
-def prepare(cache, output, binding, *, offline=False):
-    row = json.loads((ROOT / 'client/1.20.lock.json').read_text())['versions'][0]
-    if row['id'] != '1.20' or row['javaMajor'] != 17:
-        raise ValueError('Reviewed original 1.20 / Java 17 inputs required')
-    return stage_client(row, validate_metadata, cache, binding, output, offline=offline)
 
 
 def graphics_options(bindings, work, llvm, runtime, sdk):
@@ -222,8 +206,10 @@ def scope_lwjgl_allocator(binding, work, llvm, linker):
     return output
 
 
-def stage_demo_assets(cache, assets, output):
-    metadata = metadata_120(cache, offline=True)
+def stage_demo_assets(row, validate, cache, assets, output):
+    metadata = validate(row, verified(row['metadata'], cache / (row['id'] + '.json'), offline=True))
+    if (output / 'asset-index.txt').read_text().strip() != metadata['assetIndex']['id']:
+        raise ValueError('Asset index does not match staged client')
     count = prepare_assets(metadata, assets, offline=True, objects=True)
     index = assets / 'indexes' / (metadata['assetIndex']['id'] + '.json')
     game_assets = output / 'game-assets'
@@ -242,27 +228,38 @@ def stage_demo_assets(cache, assets, output):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for name in ('runtime-workspace', 'llvm-home', 'lld', 'java-home', 'cache-dir',
-                 'lwjgl331-build', 'ffi-core', 'image-dir', 'work-dir'):
+    choices = {row['id']: (row, validate) for row, validate in clients()}
+    p.add_argument('--version', choices=choices, default='1.20', help='Other versions require --prepare-only')
+    p.add_argument('--binding', '--lwjgl331-build', type=Path, required=True)
+    for name in ('runtime-workspace', 'llvm-home', 'lld', 'ffi-core', 'image-dir'):
+        p.add_argument('--' + name, type=Path)
+    for name in ('java-home', 'cache-dir', 'work-dir'):
         p.add_argument('--' + name, type=Path, required=True)
     p.add_argument('--graphics-input', action='append', default=[], metavar='NAME=PATH')
     p.add_argument('--offline', action='store_true')
-    p.add_argument('--game-assets', type=Path, help='Verified original Minecraft 1.20 asset tree')
+    p.add_argument('--game-assets', type=Path, help='Verified original Minecraft asset tree')
     p.add_argument('--prepare-only', action='store_true')
     a = p.parse_args()
+    row, validate = choices[a.version]
+    if not a.prepare_only and (row['id'], row['javaMajor']) != ('1.20', 17):
+        p.error('Only the original 1.20 Java 17 probe has a reviewed installable package')
+    if not a.prepare_only and not all((a.runtime_workspace, a.llvm_home, a.lld, a.ffi_core, a.image_dir)):
+        p.error('Packaging requires --runtime-workspace, --llvm-home, --lld, --ffi-core and --image-dir')
     if not a.prepare_only and not a.game_assets:
         p.error('--game-assets is required to package the demo test')
-    jdk = java_home(a.java_home, required_major=17)
+    jdk = java_home(a.java_home, required_major=row['javaMajor'])
     work = a.work_dir.resolve()
     if work.exists():
         raise FileExistsError('Preserve existing candidate work; select a fresh directory')
     work.mkdir(parents=True)
-    inputs = prepare(a.cache_dir.resolve(), work / 'publisher', a.lwjgl331_build.resolve(), offline=a.offline)
-    audit = {'gameJarModified': False, 'scope': 'Local-only original 1.20 demo test',
+    inputs = stage_client(row, validate, a.cache_dir.resolve(), a.binding.resolve(),
+                          work / 'publisher', offline=a.offline)
+    audit = {'gameJarModified': False, 'scope': 'Local-only original ' + a.version + ' demo test',
+             'version': a.version, 'javaMajor': row['javaMajor'],
              'filesSha256': inputs}
     if a.game_assets:
-        audit['demoAssets'] = stage_demo_assets(a.cache_dir.resolve(), a.game_assets.resolve(),
-                                               work / 'publisher')
+        audit['demoAssets'] = stage_demo_assets(row, validate, a.cache_dir.resolve(),
+                                                a.game_assets.resolve(), work / 'publisher')
     (work / 'publisher-audit.json').write_text(json.dumps(audit, indent=2) + '\n')
     if a.prepare_only:
         return
@@ -271,7 +268,7 @@ def main():
     graphics = graphics_options(a.graphics_input, work, a.llvm_home.resolve(), runtime, sdk)
     iostream = stage_openal_iostream(work, a.llvm_home.resolve(), sdk)
     filebuf = scope_openal_filebuf(work, a.llvm_home.resolve(), sdk)
-    lwjgl = scope_lwjgl_allocator(a.lwjgl331_build.resolve(), work, a.llvm_home.resolve(), a.lld.absolute())
+    lwjgl = scope_lwjgl_allocator(a.binding.resolve(), work, a.llvm_home.resolve(), a.lld.absolute())
     fault = work / 'startup-fault.o'
     subprocess.run([str(a.llvm_home.resolve() / 'bin/clang'), '-target','x86_64-sie-ps5',
         '-std=c11','-O2','-fPIC','-femulated-tls','-fno-stack-protector',

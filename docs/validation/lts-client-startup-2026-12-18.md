@@ -32,3 +32,15 @@ For each matching binding, use `tools/prepare_lts_native.py` with the matching c
 ## Pending hardware work
 
 Retrieve the last Java 17 probe 052 reports before rerunning it. The last available native failure was in 051 during OpenAL configuration reading. The Java 21 class-image change addresses a separate allocation path. The existing installable demo still targets Java 17 and Minecraft 1.20. The new source selects startup paths by JNI generation and restricts the exception trace extension to the Java 17 VM that exports it. A Java 21 title still needs dedicated packaging, matching game assets, diagnostics and hardware testing. Do not mark any new version playable from these checks.
+
+## Offline demo asset staging
+
+The local packager now selects the Java major and the publisher metadata validator from the locked version. For example, with the verified 1.20.5 cache and asset tree, use a fresh output directory.
+
+```sh
+python3 tools/package_java17_bootstrap.py --prepare-only --offline --version 1.20.5 \
+  --java-home "$JDK21" --binding "$BINDING333" --cache-dir "$CACHE" \
+  --game-assets "$ASSETS" --work-dir "$FRESH_OUTPUT"
+```
+
+Rechecking the staged trees against the publisher hashes passed for 1.20 on Java 17 (index 5, 3,575 unique objects) and 1.20.5 on Java 21 (index 16, 3,862). Crossed index IDs were rejected in both directions. The original 1.20 package command still accepts `--lwjgl331-build`. Other versions require `--prepare-only` and cannot overwrite the 052 probe through this command.
