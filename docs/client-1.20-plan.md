@@ -1,11 +1,20 @@
 # 1.20.x and Java 17/21 investigation
 
-Maintainer direction, 2026-11-08: work upward from Vanilla 1.20 through 1.20.6,
-then return to NeoForge. Investigate both Java 17 and Java 21 as possible runtime
-options. Existing working releases and their runtime remain unchanged.
+As of 2026-12-18, prioritize older Vanilla releases, starting with 1.20. Verify both Java 17 and 21 on PS5 before handing out a playable build. Forge follows those checks. Leave existing Java 25 instances on their working runtime.
 
-The [current roadmap](../README.md#roadmap) prioritizes local offline profiles
-and third-party accounts ahead of Minecraft 1.20.1 and Forge.
+## Evidence and next steps
+
+The current host check gets all 19 original clients from 1.20 through 1.21.11 to the required argument check with their requested Java major. It supplies no account or launch arguments. The expected missing-option error proves class loading and argument parsing only.
+
+```sh
+python3 tools/check_lts_clients.py --java17-home "$JDK17" --java21-home "$JDK21" --cache-dir "$CACHE" --fetch-deps
+# Repeat offline from the same verified cache.
+python3 tools/check_lts_clients.py --java17-home "$JDK17" --java21-home "$JDK21" --cache-dir "$CACHE"
+```
+
+Use `tools/build_lwjgl331.py --binding 3.3.1` or `--binding 3.3.2` with `--runtime-major 17`. For 1.20.5 through 1.21.11 use `tools/build_lwjgl333.py --runtime-major 21`. Supply the corresponding JDK, publisher cache, runtime workspace, target libffi headers and separate output folders. These target objects compiled with the matching JNI headers. The host ownership tests passed with 234 JNI table slots on Java 17, 235 on 21 and 236 on the existing Java 25 path. The launcher has no runtime selection change.
+
+Next, retrieve the retained [Java 17 test 052](validation/client-java17-bootstrap-052-build.md) reports. Check the last OpenAL and graphics stages against its matching symbols before changing the allocator again. Exercise a Java 21 game launch separately. For each generation verify a title screen, input, audio, world creation, save, reopen and clean exit on hardware. Check the 3.3.2 binding separately before claiming coverage for 1.20.2–1.20.4.
 
 ## Verified publisher inputs
 

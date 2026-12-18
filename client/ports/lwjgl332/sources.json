@@ -1,0 +1,58 @@
+{
+  "version": "3.3.2",
+  "javaVersionString": "3.3.2+13",
+  "repository": "https://github.com/LWJGL/lwjgl3",
+  "commit": "4f9767cd5eb87c0e682ec5107b3601bc409d93a9",
+  "tag": "3.3.2",
+  "sourceArchive": {
+    "file": "lwjgl332.tar.gz",
+    "url": "https://codeload.github.com/LWJGL/lwjgl3/tar.gz/4f9767cd5eb87c0e682ec5107b3601bc409d93a9",
+    "size": 14557108,
+    "sha256": "49c3e2d7f0bd26c7aa7e0a54aa2ac2688e1ec1d1474942e7de30ea688301fdff"
+  },
+  "javaSources": [
+    {
+      "module": "lwjgl",
+      "file": "lwjgl-3.3.2-sources.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl/3.3.2/lwjgl-3.3.2-sources.jar",
+      "size": 624340,
+      "sha256": "68a3404bb8e0567b81694cc4971102764b22af8bfbbf7a202bf48f4b7c7feffa"
+    },
+    {
+      "module": "lwjgl-opengl",
+      "file": "lwjgl-opengl-3.3.2-sources.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-opengl/3.3.2/lwjgl-opengl-3.3.2-sources.jar",
+      "size": 1275908,
+      "sha256": "498a0bed41e349ee9837cf061c7ee659f4323eb22cdbd4532bf6f26d6e427819"
+    },
+    {
+      "module": "lwjgl-openal",
+      "file": "lwjgl-openal-3.3.2-sources.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-openal/3.3.2/lwjgl-openal-3.3.2-sources.jar",
+      "size": 100606,
+      "sha256": "d33204333574eefcec9824cc881eb0b7b7e7fc002b05e607f2e0042f138e817c"
+    },
+    {
+      "module": "lwjgl-glfw",
+      "file": "lwjgl-glfw-3.3.2-sources.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-glfw/3.3.2/lwjgl-glfw-3.3.2-sources.jar",
+      "size": 126160,
+      "sha256": "57c9ac1a0e0337c1b9ef402c42004b1f24b8efcf7e991e2ad2b82d6d02865b97"
+    }
+  ],
+  "compileOnlyAnnotations": {
+    "url": "https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.jar",
+    "file": "jsr305-3.0.2.jar",
+    "size": 19936,
+    "sha1": "25ea2e8b0c338a877313bd4672d3fe056ea78f0d",
+    "sha256": "766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7",
+    "license": "Apache-2.0; compile only, not bundled"
+  },
+  "residentGroup": "lwjgl332",
+  "symbolPrefix": "lwjgl332_",
+  "scope": "Separate LWJGL 3.3.2 binding for Vanilla 1.20.2 through 1.20.4 on Java 17. Console validation pending.",
+  "licenses": {
+    "LICENSE.md": "4c2f770897d0cfda4d9a65bb4d6d6983dccfd57d4c7eb74ea5ded0762cbc0e75",
+    "STB-LICENSE-NOTICES.txt": "79c01ab945f1c3f78e1b9d10b017afe69afd012e789c3aa3c2f1be5063ea6826"
+  }
+}

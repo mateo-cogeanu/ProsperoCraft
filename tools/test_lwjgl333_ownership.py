@@ -16,7 +16,7 @@ def main():
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--java-home', type=Path)
     parser.add_argument('--cc')
-    parser.add_argument('--generation', choices=('333', '331'), default='333')
+    parser.add_argument('--generation', choices=('333', '332', '331'), default='333')
     parser.add_argument('--runtime-major', type=int, choices=(17,21,25), default=25)
     args = parser.parse_args()
     jdk, cc = java_home(args.java_home, required_major=args.runtime_major), executable('clang', override=args.cc)
@@ -111,19 +111,17 @@ public class Ownership333 {
  }
 }
 ''')
-    extra_sources = []
-    if generation == '331':
-        abi = ROOT / 'client/ports/lwjgl331/java/prosperocraft/lwjgl331/RuntimeAbi.java'
-        extra_sources.append(str(abi))
-        helper.write_text(helper.read_text() + r'''
+    abi = ROOT / f'client/ports/lwjgl{generation}/java/prosperocraft/lwjgl{generation}/RuntimeAbi.java'
+    extra_sources = [str(abi)]
+    helper.write_text(helper.read_text() + r'''
 JNIEXPORT jintArray JNICALL Java_Ownership333_abi(JNIEnv*e,jclass c){
  (void)c;jint values[]={(*e)->GetVersion(e),sizeof(**e)/sizeof(void*)};
  jintArray result=(*e)->NewIntArray(e,2);if(result)(*e)->SetIntArrayRegion(e,result,0,2,values);return result;
 }
 ''')
-        java.write_text(java.read_text().replace(' static native void attachedCallback();',
+    java.write_text(java.read_text().replace(' static native void attachedCallback();',
             ' static native int[] abi(); static native void attachedCallback();').replace('  nativeOwners();', r'''
-  int[] abi=abi();Class<?> rule=Class.forName("prosperocraft.lwjgl331.RuntimeAbi");
+  int[] abi=abi();Class<?> rule=Class.forName("prosperocraft.lwjgl333.RuntimeAbi");
   var validate=rule.getDeclaredMethod("validate",String.class,int.class,int.class);validate.setAccessible(true);
   String feature=System.getProperty("java.specification.version");
   validate.invoke(null,feature,abi[0],abi[1]);
@@ -131,7 +129,7 @@ JNIEXPORT jintArray JNICALL Java_Ownership333_abi(JNIEnv*e,jclass c){
   catch(java.lang.reflect.InvocationTargetException expected){if(!(expected.getCause() instanceof LinkageError))throw expected;}
   try{validate.invoke(null,feature.equals("17")?"25":"17",abi[0],abi[1]);throw new AssertionError("foreign VM generation accepted");}
   catch(java.lang.reflect.InvocationTargetException expected){if(!(expected.getCause() instanceof LinkageError))throw expected;}
-  System.out.println("PASS331 real VM/JNI header generation: Java"+feature+" native table slots="+abi[1]+"; cross-generation/count refusal");
+  System.out.println("PASS333 real VM/JNI header generation: Java"+feature+" native table slots="+abi[1]+"; cross-generation/count refusal");
   nativeOwners();
 '''))
     helper.write_text(helper.read_text().replace('333', generation))

@@ -216,6 +216,7 @@ def build_native(args, pin, jdk, cache, work, *, port=PORT):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--java-home', type=Path)
+    parser.add_argument('--runtime-major', type=int, choices=(21, 25), default=25)
     parser.add_argument('--publisher-cache', type=Path, required=True)
     parser.add_argument('--cache-dir', type=Path, default=ROOT / '.tools/lwjgl333')
     parser.add_argument('--output-dir', type=Path, default=ROOT / 'build/lwjgl333')
@@ -233,7 +234,7 @@ def main():
     cache, work = args.cache_dir.resolve(), args.output_dir.resolve()
     cache.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)
-    jdk = java_home(args.java_home)
+    jdk = java_home(args.java_home, required_major=args.runtime_major)
     if args.part in ('java', 'all'):
         build_java(args, pin, jdk, cache, work)
     if args.part in ('native', 'all'):
