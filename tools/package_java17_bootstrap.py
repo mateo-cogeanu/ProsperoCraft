@@ -12,7 +12,8 @@ import subprocess
 import sys
 
 from host_toolchain import ROOT, java_home
-from prepare_client_261 import verified, allowed, artifact_path
+from prepare_client_261 import verified
+from lts_client_inputs import stage_client
 from verify_client_120 import prepare_assets, validate_metadata
 from build_lwjgl333 import sha
 
@@ -26,37 +27,10 @@ def metadata_120(cache, *, offline):
 
 
 def prepare(cache, output, binding, *, offline=False):
-    metadata = metadata_120(cache, offline=offline)
-    jars = [cache / '1.20-client.jar']
-    verified(metadata['downloads']['client'], jars[0], offline=offline)
-    for library in metadata['libraries']:
-        if not allowed(library) or ':natives-' in library['name']:
-            continue
-        pin = library.get('downloads', {}).get('artifact')
-        if pin:
-            path = cache / 'libraries' / artifact_path(pin['path'])
-            verified(pin, path, offline=offline)
-            jars.append(path)
-    audit = json.loads((binding / 'java-audit.json').read_text())
-    native = json.loads((binding / 'ps5/audit.json').read_text())
-    overlay = binding / 'lwjgl-3.3.1-ps5-overlay.jar'
-    port = ROOT / 'client/ports/lwjgl331'
-    if (audit['outputSha256'] != sha(overlay) or native['jniRuntimeMajor'] != 17 or
-            native['outputSha256'] != sha(binding / 'ps5/lwjgl331.o') or
-            native['nativePatchSha256'] != sha(port / '0002-ps5-native-ownership.patch') or
-            audit['patchSha256'] != sha(port / '0001-ps5-java-dispatch.patch') or
-            any(sha(port / n) != h for n,h in audit['localSourceSha256'].items())):
-        raise ValueError('Matching current17/331 native and overlay audits required')
-    for jar in jars:
-        if jar.name in audit['originalJarsSha256'] and sha(jar) != audit['originalJarsSha256'][jar.name]:
-            raise ValueError('Overlay publisher input mismatch')
-    output.mkdir(parents=True, exist_ok=False)
-    shutil.copy2(overlay, output / '000-lwjgl331-ps5-overlay.jar')
-    for i,path in enumerate(jars):
-        shutil.copy2(path, output / (f'{i+1:03d}-' + path.name))
-    names = [p.name for p in sorted(output.glob('*.jar'))]
-    (output / 'classpath.list').write_text(''.join(n + '\n' for n in names), encoding='utf-8')
-    return {p.name: sha(p) for p in sorted(output.iterdir()) if p.is_file()}
+    row = json.loads((ROOT / 'client/1.20.lock.json').read_text())['versions'][0]
+    if row['id'] != '1.20' or row['javaMajor'] != 17:
+        raise ValueError('Reviewed original 1.20 / Java 17 inputs required')
+    return stage_client(row, validate_metadata, cache, binding, output, offline=offline)
 
 
 def graphics_options(bindings, work, llvm, runtime, sdk):
@@ -235,12 +209,16 @@ def scope_lwjgl_allocator(binding, work, llvm, linker):
             raise ValueError('Incomplete LWJGL allocation rebinding: ' + name)
         inputs.append(scoped)
 
-    original_group = work / 'lwjgl331-original.o'
+    generation = {'3.3.1': 'lwjgl331', '3.3.2': 'lwjgl332', '3.3.3': 'lwjgl333'}[audit['version']]
+    original_group = work / (generation + '-original.o')
     subprocess.run([str(linker), '-r', *map(str, originals), '-o', str(original_group)], check=True)
     if sha(original_group) != audit['outputSha256']:
         raise ValueError('Reviewed LWJGL inputs do not reconstruct the original group')
-    output = work / 'lwjgl331-scoped.o'
+    output = work / (generation + '-scoped.o')
     subprocess.run([str(linker), '-r', *map(str, inputs), '-o', str(output)], check=True)
+    imports = undefined(output)
+    if imports & memory_api or not {'clientgpu___wrap_' + sym for sym in memory_api} <= imports:
+        raise ValueError('LWJGL allocator ownership mismatch after linking')
     return output
 
 

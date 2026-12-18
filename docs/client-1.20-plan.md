@@ -4,6 +4,8 @@ As of 2026-12-18, prioritize older Vanilla releases, starting with 1.20. Verify 
 
 ## Evidence and next steps
 
+The [December 18 consumer and native checks](validation/lts-client-startup-2026-12-18.md) cover all three LWJGL generations. They include JVM creation, isolated game class loading and shutdown on the host plus separate PS5 SDK dry links.
+
 The current host check gets all 19 original clients from 1.20 through 1.21.11 to the required argument check with their requested Java major. It supplies no account or launch arguments. The expected missing-option error proves class loading and argument parsing only.
 
 ```sh

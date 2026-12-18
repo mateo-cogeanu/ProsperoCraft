@@ -15,10 +15,32 @@ public final class HelloLts {
  private static native void nativeStage(int value);
  private static native int nativeMultiply(int a,int b);
  private static PrintWriter log;
+ private static String gameVersion, group, assetIndex;
+ private static final int major=Runtime.version().feature();
+
+ // The verified publisher manifest, not the user's saved instance, selects the binding.
+ private static void profile(java.util.List<String> names) {
+  String jar=names.get(1);
+  if(!jar.startsWith("001-")||!jar.endsWith("-client.jar")||jar.length()<=15)
+   throw new IllegalArgumentException("Expected original client in classpath slot 1");
+  gameVersion=jar.substring(4,jar.length()-11);
+  group=switch(gameVersion) {
+   case "1.20","1.20.1" -> "331";
+   case "1.20.2","1.20.3","1.20.4" -> "332";
+   case "1.20.5","1.20.6" -> "333";
+   default -> {
+    if(!gameVersion.matches("1[.]21([.]([1-9]|10|11))?"))throw new IllegalArgumentException("Unsupported LTS client");
+    yield "333";
+   }
+  };
+  if(major!=(group.equals("333")?21:17)||!names.get(0).equals("000-lwjgl"+group+"-ps5-overlay.jar"))
+   throw new LinkageError("Game, runtime and binding generation mismatch");
+ }
+
  private static void stage(String value) { log.println(value); log.flush(); }
 
  private static void checkGlfwCallback(ClassLoader loader, Class<?> memory) throws Exception {
-  stage("Allocating a real LWJGL 3.3.1 GLFW error callback");
+  stage("Allocating a real LWJGL"+group+" GLFW error callback");
   var output = new ByteArrayOutputStream();
   try (var stream = new PrintStream(output, false, java.nio.charset.StandardCharsets.UTF_8)) {
    Class<?> glfwCallback = loader.loadClass("org.lwjgl.glfw.GLFWErrorCallback");
@@ -56,7 +78,7 @@ public final class HelloLts {
     stage("Releasing the GLFW callback after native invocation");
    }
   }
-  stage("Actual LWJGL331 GLFW callback round trip passed");
+  stage("Actual LWJGL"+group+" GLFW callback round trip passed");
  }
 
  // Only report bounded code locations. Exception messages and source paths stay out of the log.
@@ -120,20 +142,20 @@ public final class HelloLts {
   }
  }
  private static void launchDemo(ClassLoader loader, Path root, Path assets) throws Exception {
-  Path game = Files.createDirectories(root.resolve("mc120-demo"));
-  if (!Files.isRegularFile(assets.resolve("indexes/5.json")))
-   throw new IllegalStateException("Verified 1.20 asset index missing");
+  Path game = Files.createDirectories(root.resolve(gameVersion.equals("1.20")?"mc120-demo":"mc"+gameVersion+"-demo"));
+  if (!Files.isRegularFile(assets.resolve("indexes/"+assetIndex+".json")))
+   throw new IllegalStateException("Verified game asset index missing");
 
   String[] args = {
    "--demo", "--disableMultiplayer", "--disableChat",
    "--username", "Player", "--uuid", "00000000-0000-0000-0000-000000000000",
-   "--accessToken", "0", "--version", "1.20", "--versionType", "release",
-   "--gameDir", game.toString(), "--assetsDir", assets.toString(), "--assetIndex", "5",
+   "--accessToken", "0", "--version", gameVersion, "--versionType", "release",
+   "--gameDir", game.toString(), "--assetsDir", assets.toString(), "--assetIndex", assetIndex,
    "--width", "1280", "--height", "720"
   };
   System.setProperty("log4j.configurationFile", assets.resolveSibling("log4j2-demo.xml").toString());
   System.setProperty("java.awt.headless", "true");
-  stage("Invoking original Minecraft 1.20 Main in demo mode");
+  stage("Invoking original Minecraft "+gameVersion+" Main in demo mode");
   try {
    Class<?> main = Class.forName("net.minecraft.client.main.Main", true, loader);
    nativeStage(14);
@@ -152,11 +174,12 @@ public final class HelloLts {
  public static int run() throws Exception {
   nativeStage(0);
   nativeStage(1);
-  Path root=Path.of(System.getProperty("ps5.mc17.testRoot","/download0"));
+  if(major!=17&&major!=21)throw new AssertionError("Java 17 or 21 required");
+  String prefix="ps5.mc"+major+".";
+  Path root=Path.of(System.getProperty(prefix+"testRoot","/download0"));
   nativeStage(2);
-  try(PrintWriter output=new PrintWriter(Files.newBufferedWriter(root.resolve("mc120-java17-stages.log")))) {
+  try(PrintWriter output=new PrintWriter(Files.newBufferedWriter(root.resolve("mc120-java"+major+"-stages.log")))) {
    log=output;nativeStage(3);
-   if(Runtime.version().feature()!=17)throw new AssertionError("Actual Java17 required");
         if (nativeMultiply(6, 7) != 42) throw new AssertionError("JNI arguments/result");
         long value = 0;
         for (int i = 0; i < 10000; i++) value += i;
@@ -170,13 +193,13 @@ public final class HelloLts {
             throw new AssertionError("Exception missing");
         } catch (NumberFormatException expected) { }
         final int[] worker = {0};
-        Thread thread = new Thread(() -> worker[0] = nativeMultiply(17, 3), "Java17 probe worker");
+        Thread thread = new Thread(() -> worker[0] = nativeMultiply(17, 3), "Java"+major+" probe worker");
         thread.start();
         thread.join(5000);
         if (thread.isAlive() || worker[0] != 51) throw new AssertionError("Java thread/JNI");
 
    nativeStage(4);
-   stage("Java17 real runtime; modules: desktop beans, XML, logging, management, unsupported");
+   stage("Java"+major+" real runtime; modules: desktop beans, XML, logging, management, unsupported");
    Class.forName("java.beans.PropertyChangeEvent");Class.forName("javax.xml.parsers.DocumentBuilderFactory");
    Class.forName("sun.misc.Unsafe");
    nativeStage(5);
@@ -184,7 +207,7 @@ public final class HelloLts {
    nativeStage(6);
    stage("Actual management/native RuntimeMXBean identity passed");
    nativeStage(10);
-   Path folder=Path.of(System.getProperty("ps5.mc17.jars","/app0/assets/java17/extra"));
+   Path folder=Path.of(System.getProperty(prefix+"jars","/app0/assets/java"+major+"/extra"));
    java.util.List<String> names=Files.readAllLines(folder.resolve("classpath.list"));
    if(names.size()<2||names.size()>128)throw new AssertionError("Invalid verified classpath count");
    java.util.HashSet<String> unique=new java.util.HashSet<>();
@@ -195,6 +218,9 @@ public final class HelloLts {
      throw new AssertionError("Invalid verified classpath entry");
     urls[i]=new URL("file","",folder.toAbsolutePath().toString()+"/"+name);
    }
+   profile(names);
+   assetIndex=Files.readString(folder.resolve("asset-index.txt")).strip();
+   if(!assetIndex.matches("[0-9]{1,6}"))throw new IllegalArgumentException("Invalid asset index");
    nativeStage(11);
    // One coherent owner for the complete old binding, overlay and original game.
    nativeStage(12);
@@ -203,28 +229,34 @@ public final class HelloLts {
     ClassLoader previous=Thread.currentThread().getContextClassLoader();
     Thread.currentThread().setContextClassLoader(loader);
     try {
-    if(!Boolean.getBoolean("ps5.mc17.hostEntryOnly")) {
+    Class<?> bootstrap=Class.forName("prosperocraft.lwjgl"+group+".Bootstrap",false,loader);
+    String expected=group.equals("331")?"3.3.1 build 7":group.equals("332")?"3.3.2+13":"3.3.3+5";
+    if(!expected.equals(loader.loadClass("org.lwjgl.Version").getMethod("getVersion").invoke(null)))
+     throw new LinkageError("Publisher LWJGL version mismatch");
+    stage("Verified Minecraft "+gameVersion+" Java "+major+" LWJGL "+expected);
+    if(!Boolean.getBoolean(prefix+"hostEntryOnly")) {
      nativeStage(7);
-     stage("Initialize truthful PS5 LWJGL331 with Java17 JNI table");
-     loader.loadClass("prosperocraft.lwjgl331.Bootstrap").getMethod("configure").invoke(null);
+     stage("Initialize truthful PS5 LWJGL"+group+" with Java"+major+" JNI table");
+     bootstrap.getMethod("configure").invoke(null);
      Class<?> memory=loader.loadClass("org.lwjgl.system.MemoryUtil");
      ByteBuffer buffer=(ByteBuffer)memory.getMethod("memAlloc",int.class).invoke(null,32);
      try { buffer.putLong(0,0x123456789abcdefL);if(buffer.getLong(0)!=0x123456789abcdefL)throw new AssertionError("Native memory roundtrip"); }
      finally { memory.getMethod("memFree",java.nio.Buffer.class).invoke(null,buffer); }
      nativeStage(8);
-     stage("Actual331 native allocation/read/write/free passed");
+     stage("Actual"+group+" native allocation/read/write/free passed");
      checkGlfwCallback(loader, memory);
-     stage("Preparing the LWJGL331 JNI table on the future render thread");
+     stage("Preparing the LWJGL"+group+" JNI table on the future render thread");
      Class<?> threadLocal = loader.loadClass("org.lwjgl.system.ThreadLocalUtil");
      var setupEnvData = threadLocal.getMethod("setupEnvData");
      long tableOwner = (long) setupEnvData.invoke(null);
      if (tableOwner == 0 || (long) setupEnvData.invoke(null) != tableOwner)
-      throw new AssertionError("LWJGL331 JNI table ownership check failed");
-     stage("LWJGL331 JNI table ownership check passed");
+      throw new AssertionError("LWJGL"+group+" JNI table ownership check failed");
+     stage("LWJGL"+group+" JNI table ownership check passed");
     } else stage("HOST ONLY: native PS5 binding skipped explicitly");
     nativeStage(9);
-    if (Boolean.getBoolean("ps5.mc17.hostEntryOnly")) {
-     stage("Invoke unchanged Minecraft1.20 Main with no auth/game arguments");
+    if (Boolean.getBoolean(prefix+"hostEntryOnly")) {
+     checkTlsProviders();
+     stage("Invoke unchanged Minecraft "+gameVersion+" Main with no auth/game arguments");
      try {
       Class<?> main = Class.forName("net.minecraft.client.main.Main", true, loader);
       nativeStage(14);
@@ -232,11 +264,12 @@ public final class HelloLts {
       throw new AssertionError("Original argument gate unexpectedly returned");
      } catch (InvocationTargetException invocation) {
       Throwable cause = invocation.getCause();
-      if (cause == null || !cause.getClass().getName().equals("joptsimple.MissingRequiredOptionsException")) {
+      if (cause == null || !cause.getClass().getName().equals("joptsimple.MissingRequiredOptionsException")
+          || cause.getMessage()==null || !cause.getMessage().contains("accessToken") || !cause.getMessage().contains("version")) {
        reportFailure("Main", invocation);
        throw invocation;
       }
-      stage("Original Minecraft1.20 parser reached required accessToken/version gate, as intended");
+      stage("Original Minecraft "+gameVersion+" parser reached required accessToken/version gate, as intended");
      } catch (ReflectiveOperationException | LinkageError failure) {
       reportFailure("Main", failure);
       throw failure;
@@ -247,7 +280,7 @@ public final class HelloLts {
     }
     } finally { Thread.currentThread().setContextClassLoader(previous); }
    }
-   return 17;
+   return major;
   }
  }
  private HelloLts() { }

@@ -13,7 +13,13 @@
 #include <cstdlib>
 #include <unistd.h>
 extern "C" int ps5shaderc_fault_begin(void);
+// The Java 17 exception trace extension does not exist in the Java 21 VM.
+#ifdef JNI_VERSION_21
+#define LTS_MAJOR "21"
+#else
+#define LTS_MAJOR "17"
 extern "C" void JVM_PS5SetExceptionTraceEnabled(bool);
+#endif
 extern "C" unsigned ps5shaderc_fault_extended_status(unsigned*);
 extern "C" void ps5shaderc_fault_end(void);
 extern "C" void ps5shaderc_fault_set_probe_stack(uintptr_t, uintptr_t, uintptr_t, uintptr_t);
@@ -63,7 +69,7 @@ unsigned previous=0;
 bool initialized=false,attempted=false,fault_stack_ready=false;
 int status[4]{};
 char details[4][120]{};
-const char*names[]={"Initialize matched Java17 + LWJGL331", "Create real Java17 VM (-Xint)", "Launch Minecraft 1.20 demo", "Automatic Java17 VM shutdown"};
+const char*names[]={"Initialize matched Java " LTS_MAJOR " + LWJGL", "Create real Java " LTS_MAJOR " VM (-Xint)", "Launch Minecraft demo", "Automatic Java " LTS_MAJOR " VM shutdown"};
 unsigned color(unsigned r,unsigned g,unsigned b){return 0xff000000u|r|(g<<8)|(b<<16);}
 void stage(const char*text){if(logfile){std::fprintf(logfile,"%s\n",text);std::fflush(logfile);}}
 void notify_result(const char* text) {
@@ -139,8 +145,10 @@ bool configure_fault_stack() {
  return true;
 }
 void JNICALL java_stage(JNIEnv*,jclass,jint index){
- const char*points[]={"JAVA: entered run", "JAVA: before Path.of", "JAVA: before writer open", "JAVA: writer opened", "JAVA: basics passed", "JAVA: before RuntimeMXBean", "JAVA: RuntimeMXBean passed", "JAVA: before LWJGL331", "JAVA: LWJGL331 passed", "JAVA: before original Main", "JAVA: before classpath manifest", "JAVA: verified manifest parsed", "JAVA: before game classloader", "JAVA: game classloader ready", "JAVA: original Main class initialized"};
+ const char*points[]={"JAVA: entered run", "JAVA: before Path.of", "JAVA: before writer open", "JAVA: writer opened", "JAVA: basics passed", "JAVA: before RuntimeMXBean", "JAVA: RuntimeMXBean passed", "JAVA: before LWJGL", "JAVA: LWJGL passed", "JAVA: before original Main", "JAVA: before classpath manifest", "JAVA: verified manifest parsed", "JAVA: before game classloader", "JAVA: game classloader ready", "JAVA: original Main class initialized"};
+#ifndef JNI_VERSION_21
  if(index==14)JVM_PS5SetExceptionTraceEnabled(true);
+#endif
  if(index>=0&&index<15)stage(points[index]);else stage("JAVA: unknown diagnostic stage");
 }
 void report_exception(JNIEnv*e,jthrowable error,int depth){
@@ -210,9 +218,9 @@ void finish(int i,int rc,const char*text){status[i]=rc? -1:1;std::snprintf(detai
 void run(int i){
  if(i==0){
   if(initialized){finish(i,-1710,"Already initialized; relaunch to repeat");return;}
-  logfile=std::fopen("/download0/mc120-java17-bootstrap.log","a");
+  logfile=std::fopen("/download0/mc120-java" LTS_MAJOR "-bootstrap.log","a");
   if(!logfile){finish(i,errno?errno:-1711,"Cannot create private probe log");return;}
-  stage("ProsperoCraft1.20 Java17 bootstrap052; original Minecraft demo title-screen test");
+  stage("ProsperoCraft Java " LTS_MAJOR " bootstrap; original Minecraft demo title-screen test");
   stage(fault_stack_ready ? "Main stack capture configured" : "Main stack capture unavailable");
   std::fprintf(logfile, "Native entry addresses memcpy=%p memmove=%p memcmp=%p strlen=%p malloc=%p pthread_create=%p\n",
       reinterpret_cast<void*>(&std::memcpy), reinterpret_cast<void*>(&std::memmove),
@@ -242,9 +250,9 @@ void run(int i){
   if(display_result<0){finish(i,display_result,"Zink VideoOut open failed");return;}
   const int glfw_result = prepare_glfw();
   if(glfw_result!=0){finish(i,glfw_result,"Pre-JVM GLFW initialization failed");return;}
-  FILE*f=std::fopen("/app0/assets/java17/lib/modules","rb");unsigned char magic[4]{};
+  FILE*f=std::fopen("/app0/assets/java" LTS_MAJOR "/lib/modules","rb");unsigned char magic[4]{};
   size_t n=f?std::fread(magic,1,4,f):0;if(f)std::fclose(f);
-  if(n!=4||magic[0]!=0xda||magic[1]!=0xda||magic[2]!=0xfe||magic[3]!=0xca){finish(i,-1714,"Packaged Java17 image preflight failed");return;}
+  if(n!=4||magic[0]!=0xda||magic[1]!=0xda||magic[2]!=0xfe||magic[3]!=0xca){finish(i,-1714,"Packaged Java " LTS_MAJOR " image preflight failed");return;}
   JavaVMOption options[]={
    {const_cast<char*>("-Xint"),nullptr},{const_cast<char*>("-Xms16m"),nullptr},{const_cast<char*>("-Xmx192m"),nullptr},
    {const_cast<char*>("-XX:UseAVX=0"),nullptr},{const_cast<char*>("-XX:UseSSE=2"),nullptr},
@@ -256,10 +264,10 @@ void run(int i){
    {const_cast<char*>("-Dsun.nio.fs.chdirAllowed=true"),nullptr},
    {const_cast<char*>("--add-modules=ALL-SYSTEM"),nullptr},
    {const_cast<char*>("-Djava.io.tmpdir=/download0"),nullptr},{const_cast<char*>("-Duser.home=/download0"),nullptr},
-   {const_cast<char*>("-Djava.class.path=/app0/assets/java17/classes"),nullptr},
+   {const_cast<char*>("-Djava.class.path=/app0/assets/java" LTS_MAJOR "/classes"),nullptr},
    {const_cast<char*>("-XX:-CreateCoredumpOnCrash"),nullptr},
-   {const_cast<char*>("-XX:ErrorFile=/download0/java17-hs-error-%p.log"),nullptr},
-   {const_cast<char*>("-Xlog:class+init=info,gc=info:file=/download0/java17-startup-052-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
+   {const_cast<char*>("-XX:ErrorFile=/download0/java" LTS_MAJOR "-hs-error-%p.log"),nullptr},
+   {const_cast<char*>("-Xlog:class+init=info,gc=info:file=/download0/java" LTS_MAJOR "-startup-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
    {const_cast<char*>("vfprintf"),reinterpret_cast<void*>(&print_vm)},
    {const_cast<char*>("exit"),reinterpret_cast<void*>(&exit_vm)},{const_cast<char*>("abort"),reinterpret_cast<void*>(&abort_vm)}
   };
@@ -270,7 +278,7 @@ void run(int i){
   unsigned owned=ps5shaderc_fault_extended_status(&errors);
   if(logfile){std::fprintf(logfile,"Fault recorder handlers=%d owned=0x%x errors=0x%x anchor=%p\n",handlers,owned,errors,reinterpret_cast<void*>(&run));std::fflush(logfile);}
   if(handlers!=4){ps5shaderc_fault_end();finish(i,-1721,"Incomplete startup fault recorder");return;}
-  stage("Entering genuine Java17 JNI_CreateJavaVM");
+  stage("Entering genuine Java " LTS_MAJOR " JNI_CreateJavaVM");
   int rc=JNI_CreateJavaVM(&vm,reinterpret_cast<void**>(&env),&args);
   ps5shaderc_fault_end();
   if(rc==JNI_OK&&(!vm||!env))rc=-1715;
@@ -279,7 +287,7 @@ void run(int i){
  }
  if(!vm||!env){finish(i,-1716,"Create the VM first");return;}
  if(i==2){
-  static unsigned char bytes[65536];FILE*f=std::fopen("/app0/assets/java17/classes/HelloLts.class","rb");
+  static unsigned char bytes[65536];FILE*f=std::fopen("/app0/assets/java" LTS_MAJOR "/classes/HelloLts.class","rb");
   size_t n=f?std::fread(bytes,1,sizeof(bytes),f):0;bool bad=!f||std::ferror(f)||!std::feof(f);if(f)std::fclose(f);
   if(bad){finish(i,-1717,"Probe class read failed");return;}
   stage("Installing row3 fault scope and entering JNI consumer checks");
@@ -289,12 +297,14 @@ void run(int i){
       ? ps5_ps5openal_JNI_OnLoad(vm, nullptr) : JNI_ERR;
   int rc = audio_version == JNI_VERSION_1_8
       ? ps5_lts_probe::run(env,bytes,n,stage,register_stage) : -1724;
+#ifndef JNI_VERSION_21
   JVM_PS5SetExceptionTraceEnabled(false);
+#endif
   if(env->ExceptionCheck()){jthrowable failure=env->ExceptionOccurred();env->ExceptionClear();report_exception(env,failure,0);env->DeleteLocalRef(failure);if(env->ExceptionCheck())env->ExceptionClear();}
   glfwTerminate();
   glfwSetErrorCallback(nullptr);
   ps5shaderc_fault_end();
-  finish(i,rc,"Original Minecraft 1.20 demo returned");return;
+  finish(i,rc,"Original Minecraft demo returned");return;
  }
  stage("Entering DestroyJavaVM");int rc=vm->DestroyJavaVM();if(rc==JNI_OK){vm=nullptr;env=nullptr;}
  finish(i,rc,"DestroyJavaVM returned; relaunch for another VM");
@@ -319,8 +329,8 @@ bool update()noexcept{
 }
 void draw(Canvas&c)noexcept{
  c.gradient(color(16,28,42),color(8,13,22));
- c.label(100,65,"Minecraft1.20 / Java17 bootstrap - 01.000.052",54,color(235,243,250));
- c.label(103,151,"Title screen test: row 2 hands the display to Minecraft 1.20.",24,color(157,175,193));
+ c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap",54,color(235,243,250));
+ c.label(103,151,"Title screen test: row 2 hands the display to Minecraft.",24,color(157,175,193));
  for(int i=0;i<4;++i){int y=245+i*125;
   if(selected==i)c.rounded(95,y-5,1730,106,20,color(101,170,215));
   c.rounded(100,y,1720,96,18,color(26,38,54));
@@ -329,7 +339,7 @@ void draw(Canvas&c)noexcept{
   c.label(1650,y+26,status[i]==1?"PASS":status[i]<0?"FAIL":status[i]==2?"RUN":"--",24,status[i]==1?color(100,219,160):color(235,191,115));
  }
  c.label(103,837,"Run row 1, then row 2. Wait for the Minecraft title screen.",25,color(157,175,193));
- c.label(103,897,"Reports: download0/mc120-java17-bootstrap.log and java17-vm-trace.log",22,color(157,175,193));
+ c.label(103,897,"Reports: download0/mc120-java" LTS_MAJOR "-bootstrap.log and java" LTS_MAJOR "-vm-trace.log",22,color(157,175,193));
  c.label(103,967,"If a stage hangs or crashes: close with PS, reopen, and report the stage.",22,color(157,175,193));
 }
 }
@@ -352,7 +362,7 @@ int main(){
  fault_stack_ready = configure_fault_stack();
  // Preserve prior bytes and make this unauthenticated probe's diagnostics readable
  // by the FTP service. Never touch account files or another title's storage.
- const char*diagnostics[]={"/download0/mc120-java17-bootstrap.log","/download0/java17-vm-trace.log","/download0/mc120-java17-fault.log","/download0/mc120-java17-game.log"};
+ const char*diagnostics[]={"/download0/mc120-java" LTS_MAJOR "-bootstrap.log","/download0/java" LTS_MAJOR "-vm-trace.log","/download0/mc120-java" LTS_MAJOR "-fault.log","/download0/mc120-java" LTS_MAJOR "-game.log"};
  for(const char*path:diagnostics){
   int fd=open(path,O_CREAT|O_WRONLY|O_APPEND,0644);if(fd>=0){(void)fchmod(fd,0644);close(fd);}
  }
@@ -360,14 +370,14 @@ int main(){
  sceUserServiceInitialize(nullptr);int user=-1;
  if(sceUserServiceGetInitialUser(&user)>=0&&scePadInit()>=0)pad=scePadOpen(user,0,0,nullptr);
  const bool released = ps5::demo::run_ui_until(draw,update,[]() noexcept { return pending==1; },
-                                               "Java 17 graphics handoff ready");
+                                               "Java " LTS_MAJOR " graphics handoff ready");
  if (!released) {
   stage("FAIL: native VideoOut cleanup; Java graphics was not started");
-  notify_result("Java 17 test failed to release the display.");
+  notify_result("Java " LTS_MAJOR " test failed to release the display.");
   for (;;) sleep(1);
  }
  if (pad >= 0) { scePadClose(pad); pad=-1; }
- notify_result("Starting Java 17 and Minecraft 1.20. Please wait.");
+ notify_result("Starting Java " LTS_MAJOR " and Minecraft. Please wait.");
  run(1);
  if (status[1] == 1) {
   run(2);

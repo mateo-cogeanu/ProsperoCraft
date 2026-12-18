@@ -358,3 +358,8 @@ existing13and proves real signal forwarding/report cap/handler restoration with
 native sanitizers and no game/SDK/JDK cache. Raw context decoding remains a PS5
 check; the host fixture explicitly disables context capture. See
 [004](client-java17-bootstrap-004.md) for exact consumer evidence/pending tests.
+
+
+## Optional LTS client checks
+
+The [LTS consumer checks](validation/lts-client-startup-2026-12-18.md) use locally verified publisher inputs. `test_lts_client_bootstrap.py` needs the matching runtime checkout, two host JDKs and three audited binding builds. `prepare_lts_native.py` additionally needs PS5 target inputs. Both remain outside the portable host lanes.
