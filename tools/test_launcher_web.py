@@ -18,6 +18,20 @@ public class WebCheck {
   try(Socket s=new Socket("127.0.0.1",web.port())){s.setSoTimeout(6000);var out=s.getOutputStream();String host="127.0.0.1:"+web.port();out.write((method+" "+path+" HTTP/1.1\r\nHost: "+host+"\r\nOrigin: http://"+host+"\r\nX-Prospero-Request: 1\r\nContent-Length: "+body.length+"\r\n"+headers+"\r\n").getBytes());out.write(body);out.flush();String response=new String(s.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);String cookie="",location="";for(String line:response.split("\r\n"))if(line.startsWith("Location: "))location=line.substring(10);else if(line.startsWith("Set-Cookie: "))cookie=line.substring(12).split(";")[0];return new Reply(Integer.parseInt(response.split(" ")[1]),response.substring(response.indexOf("\r\n\r\n")+4),cookie,location);}
  }
  static byte[] zip(String entry)throws Exception{var out=new ByteArrayOutputStream();try(var zip=new ZipOutputStream(out)){zip.putNextEntry(new ZipEntry(entry));zip.write("{}".getBytes());zip.closeEntry();}return out.toByteArray();}
+ static byte[] world(String prefix,String...extras)throws Exception{
+  var bytes=new ByteArrayOutputStream();
+  try(var zip=new ZipOutputStream(bytes)){
+   zip.putNextEntry(new ZipEntry(prefix+"level.dat"));
+   var gzip=new GZIPOutputStream(zip);var level=new DataOutputStream(gzip);
+   level.writeByte(10);level.writeUTF("");level.writeByte(10);level.writeUTF("Data");
+   level.writeByte(8);level.writeUTF("LevelName");level.writeUTF("Café 🌲");level.writeShort(0);gzip.finish();zip.closeEntry();
+   for(String path:List.of(prefix+"region/r.0.0.mca",prefix+"DIM-1/region/r.0.0.mca",prefix+"session.lock","__MACOSX/._level.dat")){
+    zip.putNextEntry(new ZipEntry(path));zip.write(new byte[]{1,2,3});zip.closeEntry();
+   }
+   for(String path:extras){zip.putNextEntry(new ZipEntry(path));zip.write(7);zip.closeEntry();}
+  }
+  return bytes.toByteArray();
+ }
  static void largePack(Path path)throws Exception {
   byte[] block=new byte[65536];Arrays.fill(block,(byte)37);long size=129L*1024*1024;var crc=new CRC32();for(long n=0;n<size;n+=block.length)crc.update(block,0,(int)Math.min(block.length,size-n));
   try(var zip=new ZipOutputStream(Files.newOutputStream(path))){for(String name:List.of("pack.mcmeta","shaders/test.fsh")){zip.putNextEntry(new ZipEntry(name));zip.write("{}".getBytes());zip.closeEntry();}var entry=new ZipEntry("assets/test/payload.bin");entry.setMethod(ZipEntry.STORED);entry.setSize(size);entry.setCompressedSize(size);entry.setCrc(crc.getValue());zip.putNextEntry(entry);for(long n=0;n<size;n+=block.length)zip.write(block,0,(int)Math.min(block.length,size-n));zip.closeEntry();}
@@ -46,6 +60,30 @@ public class WebCheck {
   ok(request(web,"GET","/api",auth,new byte[0]).code==200);ok(request(web,"GET","/icon/1","",new byte[0]).code==200);ok(request(web,"GET","/icon/99","",new byte[0]).code==404);
   String base="/content/"+item.id+"/";
   ok(request(web,"GET",base+"mods/list",auth,new byte[0]).body.equals("[]"));
+  String worlds=base+"worlds/",vanilla="/content/"+other.id+"/worlds/";
+  Path saves=lib.game(item).resolve("saves"),save=saves.resolve("Home");
+  ok(request(web,"PUT",worlds+"Home.zip","",world("")).code==401);
+  ok(request(web,"PUT",worlds+"Home.zip",auth,world("Café/")).code==200);
+  ok(request(web,"PUT",vanilla+"Home.zip",auth,world("")).code==200);
+  ok(Files.exists(lib.game(other).resolve("saves/Home/level.dat")));
+  ok(Files.size(save.resolve("DIM-1/region/r.0.0.mca"))==3&&!Files.exists(save.resolve("session.lock"))&&!Files.exists(save.resolve("__MACOSX")));
+  ok(ProsperoDestinations.read(lib.game(item)).stream().anyMatch(e->e.name().equals("Café 🌲")));
+  ok(request(web,"GET",worlds+"list",auth,new byte[0]).body.equals("[{\"name\":\"Home\"}]"));
+  Files.writeString(save.resolve("region/r.0.0.mca"),"keep");
+  ok(request(web,"PUT",worlds+"Home.zip",auth,world("")).code==409);
+  ok(request(web,"DELETE",worlds+"Home.zip",auth+"X-Confirm-Delete: yes\r\n",new byte[0]).code==405);
+  ok(Files.readString(save.resolve("region/r.0.0.mca")).equals("keep"));
+  byte[] damaged=world("");int central=(int)ProsperoWeb.u32(damaged,damaged.length-6);damaged[central+16]^=1;
+  for(byte[] bad:List.of(zip("level.dat"),zip("db/CURRENT"),world("","../escape"),world("","/escape"),world("","x\\y"),world("","other/level.dat"),world("folder/","file"),damaged)){
+   ok(request(web,"PUT",worlds+"Bad.zip",auth,bad).code==400);
+   ok(!Files.exists(saves.resolve("Bad"))&&!owner.busy);
+  }
+  Path staged=Files.write(root.resolve("cancel.zip"),world(""));
+  var steps=new AtomicInteger();
+  try{ProsperoWorldImport.install(staged,saves.resolve("Abort"),()->steps.incrementAndGet()<9);throw new AssertionError();}
+  catch(ProsperoWeb.Refused expected){ok(expected.status==408);}
+  try(var paths=Files.walk(lib.game(item))){ok(paths.noneMatch(p->p.getFileName().toString().startsWith(".prospero-")));}
+  ok(!Files.exists(saves.resolve("Abort")));
   for(String kind:List.of("mods","resources","shaders","litematica","worldedit")){
    String name=kind.equals("mods")?"mod.jar":kind.equals("litematica")?"build.litematic":kind.equals("worldedit")?"build.schem":"pack.zip";
    byte[] body=kind.equals("mods")?zip("fabric.mod.json"):kind.equals("resources")?zip("pack.mcmeta"):kind.equals("shaders")?zip("shaders/test.fsh"):new byte[]{10,0,0,0};

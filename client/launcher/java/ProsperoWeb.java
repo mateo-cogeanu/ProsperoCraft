@@ -134,18 +134,20 @@ final class ProsperoWeb implements AutoCloseable {
    String[] route=path.split("/");require(route.length==5&&route[1].equals("content"),404,"Page unavailable");
    var instance=library.instances().stream().filter(i->i.id.equals(route[2])).findFirst().orElseThrow(()->new Refused(404,"Instance unavailable"));
    String kind=route[3];require(DESTINATIONS.containsKey(kind),400,"Invalid content destination");
+   boolean worlds=kind.equals("worlds");
+   require(!worlds||!method.equals("DELETE"),405,"Manage saves in Minecraft");
    boolean mutate=!method.equals("GET");boolean entered=false,changed=false;
    try{
     if(mutate){owner.begin();entered=true;}
     Path folder=folder(instance,kind,mutate);String name=route[4];
-    if(method.equals("GET")&&name.equals("list")){respond(out,200,"application/json",new Gson().toJson(list(folder)),"");return;}
-    require(route.length==5&&Set.of("PUT","DELETE").contains(method),405,"Operation unavailable");validName(name,kind);Path target=folder.resolve(name);noLink(target);
+    if(method.equals("GET")&&name.equals("list")){respond(out,200,"application/json",new Gson().toJson(list(folder,worlds)),"");return;}
+    require(route.length==5&&Set.of("PUT","DELETE").contains(method),405,"Operation unavailable");validName(name,kind);Path target=folder.resolve(worlds?name.substring(0,name.length()-4):name);noLink(target);
     if(method.equals("DELETE")){
      require("yes".equals(headers.get("x-confirm-delete")),400,"Confirm removal first");require(Files.isRegularFile(target,LinkOption.NOFOLLOW_LINKS),404,"File unavailable");
      // Managed content must be uninstalled by the existing receipt-aware launcher.
      require(!managed(instance,name),409,"Use the launcher to uninstall Modrinth-managed content");Files.delete(target);changed=true;
     }else{
-     require(instance.loader.equals("fabric")||kind.equals("resources"),409,"This content needs a compatible Fabric mod; use a Fabric instance");require(length>0,400,"Empty upload");require(!Files.exists(target,LinkOption.NOFOLLOW_LINKS),409,"Filename already exists. Remove it explicitly or rename your upload");
+     require(worlds||instance.loader.equals("fabric")||kind.equals("resources"),409,"This content needs a compatible Fabric mod; use a Fabric instance");require(length>0,400,"Empty upload");require(!Files.exists(target,LinkOption.NOFOLLOW_LINKS),409,worlds?"World already exists. Rename the ZIP to import another copy.":"Filename already exists. Remove it explicitly or rename your upload");
      if(kind.equals("mods"))require(!Files.exists(target.resolveSibling(name+".disabled"),LinkOption.NOFOLLOW_LINKS),409,"A disabled mod uses this filename. Enable or uninstall it in the launcher.");
      Path staging=Files.createTempFile(folder,".prospero-upload-",".part");
      try{
@@ -154,9 +156,12 @@ final class ProsperoWeb implements AutoCloseable {
       try(var file=sink.open(staging)){
        while(left>0){require(!closed&&clock.getAsLong()<until,408,"Upload timed out");int count=in.read(buffer,0,(int)Math.min(buffer.length,left));if(count<0)throw new Refused(400,"Upload interrupted");require(!closed&&clock.getAsLong()<until,408,"Upload timed out");file.write(buffer,0,count);left-=count;}
       }
-      require(!closed,409,"Service stopped; upload cancelled");require(clock.getAsLong()<until,408,"Upload timed out");inspect(staging,kind);noLink(target);require(!closed,409,"Service stopped; upload cancelled");require(!Files.exists(target,LinkOption.NOFOLLOW_LINKS),409,"Filename already exists");
+      require(!closed,409,"Service stopped; upload cancelled");require(clock.getAsLong()<until,408,"Upload timed out");
+      if(worlds)ProsperoWorldImport.install(staging,target,()->!closed&&clock.getAsLong()<until);
+      else{inspect(staging,kind);noLink(target);require(!closed,409,"Service stopped; upload cancelled");require(!Files.exists(target,LinkOption.NOFOLLOW_LINKS),409,"Filename already exists");
       // No replacement flag: a racing existing filename is never overwritten.
-      Files.move(staging,target);changed=true;
+      Files.move(staging,target);}
+      changed=true;
      }finally{Files.deleteIfExists(staging);}
     }
     respond(out,200,"application/json","{\"result\":\"Saved. Refresh the installed list. Compatibility is not established by upload.\"}","");
@@ -169,7 +174,7 @@ final class ProsperoWeb implements AutoCloseable {
    try{socket.shutdownOutput();socket.setSoTimeout(100);byte[] discard=new byte[4096];long until=System.nanoTime()+200_000_000L;int left=65536;while(left>0&&System.nanoTime()<until){int n=in.read(discard,0,Math.min(left,discard.length));if(n<0)break;left-=n;}}catch(IOException ignored){}
   }
  }
- static final Map<String,String> DESTINATIONS=Map.of("mods","mods","resources","resourcepacks","shaders","shaderpacks","litematica","schematics","worldedit","config/worldedit/schematics");
+ static final Map<String,String> DESTINATIONS=Map.of("worlds","saves","mods","mods","resources","resourcepacks","shaders","shaderpacks","litematica","schematics","worldedit","config/worldedit/schematics");
  static void noLink(Path path)throws IOException{require(!Files.isSymbolicLink(path),400,"Linked storage is unavailable");}
  Path folder(ProsperoLibrary.Instance instance,String kind,boolean create)throws IOException {
   if(kind.equals("mods"))require(instance.loader.equals("fabric"),409,"Mods require a Fabric instance");
@@ -180,14 +185,14 @@ final class ProsperoWeb implements AutoCloseable {
  }
  static void validName(String name,String kind)throws IOException {
   require(name.length()<=120&&name.matches("[A-Za-z0-9][A-Za-z0-9 ._()+-]*")&&!name.contains(".."),400,"Use a simple filename up to 120 characters");
-  String lower=name.toLowerCase(Locale.ROOT);boolean valid=switch(kind){case "mods"->lower.endsWith(".jar");case "resources","shaders"->lower.endsWith(".zip");case "litematica"->lower.endsWith(".litematic");case "worldedit"->lower.endsWith(".schem")||lower.endsWith(".schematic");default->false;};require(valid,400,"Unsupported format for this destination");
+  String lower=name.toLowerCase(Locale.ROOT);boolean valid=switch(kind){case "mods"->lower.endsWith(".jar");case "resources","shaders","worlds"->lower.endsWith(".zip");case "litematica"->lower.endsWith(".litematic");case "worldedit"->lower.endsWith(".schem")||lower.endsWith(".schematic");default->false;};require(valid,400,"Unsupported format for this destination");
  }
  static int u16(byte[] b,int i){return (b[i]&255)|(b[i+1]&255)<<8;}
  static long u32(byte[] b,int i){return Integer.toUnsignedLong(u16(b,i)|u16(b,i+2)<<16);}
  // ZIP64 fields are unsigned; values outside Java/file limits are refused before allocation.
  static long u64(byte[] bytes,int at)throws IOException {long value=u32(bytes,at)|(u32(bytes,at+4)<<32);require(value>=0,400,"ZIP value exceeds supported range");return value;}
  static long directory(Path file,String kind)throws IOException {
-  boolean pack=kind.equals("resources")||kind.equals("shaders");long maxEntries=pack?100_000:8192,maxDirectory=pack?16L*1024*1024:4L*1024*1024;
+  boolean pack=kind.equals("worlds")||kind.equals("resources")||kind.equals("shaders");long maxEntries=pack?100_000:8192,maxDirectory=pack?16L*1024*1024:4L*1024*1024;
   try(var input=new RandomAccessFile(file.toFile(),"r")){
    int n=(int)Math.min(input.length(),65557);byte[] tail=new byte[n];long start=input.length()-n;input.seek(start);input.readFully(tail);int end=-1;
    for(int i=n-22;i>=0;i--)if(u32(tail,i)==0x06054b50L&&i+22+u16(tail,i+20)==n){end=i;break;}
@@ -229,9 +234,13 @@ final class ProsperoWeb implements AutoCloseable {
  private boolean managed(ProsperoLibrary.Instance instance,String name)throws Exception {
   for(var kind:ProsperoModrinth.Kind.values())for(var local:new ProsperoModrinth().local(library.game(instance),kind))if(local.filename().equals(name)&&!local.project().isEmpty())return true;return false;
  }
- List<Object> list(Path folder)throws IOException {
+ List<Object> list(Path folder,boolean worlds)throws IOException {
   var result=new ArrayList<Object>();if(!Files.exists(folder,LinkOption.NOFOLLOW_LINKS))return result;
-  try(var files=Files.newDirectoryStream(folder)){for(Path f:files){require(result.size()<2048,409,"Too many files; use the launcher");if(Files.isRegularFile(f,LinkOption.NOFOLLOW_LINKS)&&!f.getFileName().toString().startsWith("."))result.add(Map.of("name",f.getFileName().toString(),"size",Files.size(f)));}}return result;
+  try(var files=Files.newDirectoryStream(folder)){for(Path f:files){require(result.size()<2048,409,"Too many files; use the launcher");if(worlds){
+    if(Files.isDirectory(f,LinkOption.NOFOLLOW_LINKS)&&Files.isRegularFile(f.resolve("level.dat"),LinkOption.NOFOLLOW_LINKS))result.add(Map.of("name",f.getFileName().toString()));
+    continue;
+   }
+   if(Files.isRegularFile(f,LinkOption.NOFOLLOW_LINKS)&&!f.getFileName().toString().startsWith("."))result.add(Map.of("name",f.getFileName().toString(),"size",Files.size(f)));}}return result;
  }
  static void respond(OutputStream out,int code,String type,String body,String extra)throws IOException {
   respondBytes(out,code,type,body.getBytes(StandardCharsets.UTF_8),extra);

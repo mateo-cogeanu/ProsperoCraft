@@ -28,7 +28,7 @@ Controlify arbitration are unchanged.
 
 Open **Instance Settings → Manage from phone / browser**. Keep this screen open.
 After the listener is bound and discovery succeeds, the launcher shows the selected
-instance's QR URL, the identical readable URL, a random32-hex-character pairing
+instance's QR URL, the identical readable URL, a random six-character pairing
 code and actual service status. Type that URL in a browser or scan the QR; enter
 the code on the browser pairing screen. The home page lists all instance IDs/names,
 versions/loaders; direct `/instance/<stable UUID>` pages retain home navigation.
@@ -58,10 +58,21 @@ streaming work. A file already committed before cancellation remains installed.
 Repeated service restarts and stop/join are tested on the host. Console resource
 quotas and endurance are unmeasured.
 
+## Bringing a PC save to Singleplayer
+
+1. Close the world on the PC. Keep a backup and zip just that Java Edition world folder from Minecraft’s saves directory. Include `level.dat`, region files, dimensions, player data and any other world files.
+2. Pair the browser with the launcher, select a Vanilla or Fabric instance with the same game version and required mods, then choose **Worlds**. Drop the ZIP or browse for it and choose **Upload files**.
+3. Keep the manager open until it says **Imported**. Launch the instance and open **Singleplayer**. Minecraft displays the original world name. The browser lists save folder names.
+
+The ZIP may contain the save files directly or one enclosing folder. The ZIP and its expanded contents each have a 16 GiB limit and need room together during import. The manager checks paths, archive sizes, file checksums and Java world metadata before moving the new save into place. It skips the old session lock. An existing folder blocks the import. Rename the ZIP to import another copy. Browser deletion of saves is disabled.
+
+Use trusted saves. The importer does not convert Bedrock worlds, check every chunk, install mods or import into dedicated servers.
+
 ## Content scope
 
 | Destination | Accepted transport formats | Consumer requirement |
 | --- | --- | --- |
+| `saves/` | One Java Edition world per ZIP | Singleplayer in the selected instance |
 | `mods/` | `.jar` with a readable ZIP directory and `fabric.mod.json` | Fabric instance; exact game/mod/dependency compatibility still required |
 | `resourcepacks/` | `.zip` with `pack.mcmeta` | Matching resource-pack schema/version; select in Minecraft |
 | `shaderpacks/` | `.zip` containing `shaders/` | Fabric with compatible Vitrail; upload does not install Vitrail or activate a pack |
@@ -72,7 +83,7 @@ These are **explicit transport destinations**, not a claim that Litematica or
 WorldEdit has passed on PS5. Neither is auto-installed. Schematic NBT schema,
 data-version migration, legacy block conversion and permissions are checked by
 the consuming mod, not this uploader. Custom schematic directories are not
-followed. Create `.nbt`, arbitrary directories, worlds and save deletion are
+followed. Create `.nbt`, arbitrary directories and save deletion are
 outside scope. Litematica's default is documented in its [upstream README](https://github.com/maruohon/litematica#schematics).
 WorldEdit documents [config locations](https://worldedit.enginehub.org/en/latest/config/)
 and [schematic formats/directory configuration](https://worldedit.enginehub.org/en/latest/usage/clipboard/).
@@ -86,7 +97,7 @@ enable/disable remain in the native launcher where supported; this service does
 not expose arbitrary filesystem operations. Reopening the native Installed view
 reads the real folders after browser changes.
 
-The original170 upload is limited to128MiB (superseded in [213](client-browser-uploads-213.md)) and streams through a64KiB buffer into an owned
+For historical context, the original170 upload is limited to128MiB (superseded in [213](client-browser-uploads-213.md)) and streams through a64KiB buffer into an owned
 `.prospero-upload-*.part` in the destination. Same-directory move publishes the
 complete file without a replacement flag; filesystem atomicity remains platform
 specific. Failure, disconnect, quota/full-volume error and cancellation remove

@@ -23,11 +23,13 @@ final class ProsperoDestinations {
   }catch(IOException malformed){throw new IOException("Saved server list could not be read. Minecraft files were kept.",malformed);}
   return List.copyOf(result);
  }
- private static Object nbt(Path path)throws IOException {
+ static Object nbt(Path path)throws IOException {
   if(Files.size(path)>8*1024*1024)throw new IOException("NBT file too large");
   try(var input=new BufferedInputStream(Files.newInputStream(path))){input.mark(2);int a=input.read(),b=input.read();input.reset();InputStream decoded=a==31&&b==139?new GZIPInputStream(input):input;
    var limited=new FilterInputStream(decoded){int left=16*1024*1024;public int read()throws IOException{if(--left<0)throw new IOException("NBT expanded limit");return super.read();}public int read(byte[]b,int o,int n)throws IOException{if(left<=0)throw new IOException("NBT expanded limit");int count=in.read(b,o,Math.min(n,left));if(count>0)left-=count;return count;}public long skip(long n)throws IOException{if(left<=0)throw new IOException("NBT expanded limit");long count=in.skip(Math.min(n,left));left-=count;return count;}};
-   var in=new DataInputStream(limited);int type=in.readUnsignedByte();if(type!=10)throw new IOException("NBT compound expected");in.readUTF();return payload(in,type,0,new int[]{65536});
+   var in=new DataInputStream(limited);int type=in.readUnsignedByte();if(type!=10)throw new IOException("NBT compound expected");in.readUTF();Object value=payload(in,type,0,new int[]{65536});
+   if(in.read()!=-1)throw new IOException("Trailing NBT data");
+   return value;
   }
  }
  private static Object payload(DataInputStream in,int type,int depth,int[] budget)throws IOException {
