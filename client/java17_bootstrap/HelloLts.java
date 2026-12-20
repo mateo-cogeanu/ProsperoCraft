@@ -207,7 +207,9 @@ public final class HelloLts {
    "--gameDir", game.toString(), "--assetsDir", assets.toString(), "--assetIndex", assetIndex,
    "--width", "1280", "--height", "720"
   };
-  System.setProperty("log4j.configurationFile", assets.resolveSibling("log4j2-demo.xml").toUri().toString());
+  // Keep the plain path. The file URI makes Log4j call File.getCanonicalFile
+  // on the PS5 package mount and abort during Main initialization.
+  System.setProperty("log4j.configurationFile", assets.resolveSibling("log4j2-demo.xml").toString());
   System.setProperty("java.awt.headless", "true");
   stage("Invoking original Minecraft "+gameVersion+" Main in demo mode");
   try {
