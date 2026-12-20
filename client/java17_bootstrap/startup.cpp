@@ -2,6 +2,8 @@
 #include "demo_renderer.hpp"
 #include "pad.h"
 #include "jni_checks.hpp"
+#include "../ports/zink/submit_policy.hpp"
+#include "../startup/shader_cache_budget.hpp"
 #include <cerrno>
 #include <cstdarg>
 #include <cstdio>
@@ -36,6 +38,7 @@ extern "C" void glfwInitVulkanLoader(VulkanLoader);
 extern "C" void (*vkGetInstanceProcAddr(VkInstance_T*, const char*))();
 extern "C" void prospero_graphics_init();
 extern "C" int client_wsi_videoout_prepare();
+extern "C" int clientgpu_ps5zink_prepare_screen();
 extern "C" int clientgpu_present_worker_preinit();
 extern "C" int clientgpu_mutex_preinit();
 extern "C" int clientgpu_condition_preinit();
@@ -77,6 +80,15 @@ void notify_result(const char* text) {
  Notification notification{};
  std::snprintf(notification.message, sizeof(notification.message), "%s", text);
  (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
+}
+// Match the launcher before any GPU constructor can sample the environment.
+int configure_zink() {
+ int rc = prospero_shader_cache::configure();
+ if (!rc) rc = prospero_zink::enable_flushsync();
+ if (!rc) rc = prospero_zink::disable_shader_objects();
+ if (!rc) rc = prospero_zink::disable_background_compilation();
+ if (!rc) rc = prospero_zink::enable_synchronous_context();
+ return rc;
 }
 int prepare_graphics() {
  struct Reserve { const char* name; int (*prepare)(); };
@@ -220,13 +232,16 @@ void run(int i){
   if(initialized){finish(i,-1710,"Already initialized; relaunch to repeat");return;}
   logfile=std::fopen("/download0/mc120-java" LTS_MAJOR "-bootstrap.log","a");
   if(!logfile){finish(i,errno?errno:-1711,"Cannot create private probe log");return;}
-  stage("ProsperoCraft Java " LTS_MAJOR " bootstrap054; original Minecraft demo title-screen test");
+  stage("ProsperoCraft Java " LTS_MAJOR " bootstrap055; original Minecraft demo title-screen test");
   stage(fault_stack_ready ? "Main stack capture configured" : "Main stack capture unavailable");
   std::fprintf(logfile, "Native entry addresses memcpy=%p memmove=%p memcmp=%p strlen=%p malloc=%p pthread_create=%p\n",
       reinterpret_cast<void*>(&std::memcpy), reinterpret_cast<void*>(&std::memmove),
       reinterpret_cast<void*>(&std::memcmp), reinterpret_cast<void*>(&std::strlen),
       reinterpret_cast<void*>(&std::malloc), reinterpret_cast<void*>(&pthread_create));
   std::fflush(logfile);
+  const int policy = configure_zink();
+  if (policy) { finish(i,policy,"Zink configuration failed"); return; }
+  stage("Zink direct context, synchronous flush and pipeline shader compilation configured");
   for(auto*p=__jvm_init_array_start;p!=__jvm_init_array_end;++p)if(*p)(*p)();
   int graphics_result = prepare_graphics();
   initialized = graphics_result == 0;
@@ -241,6 +256,12 @@ void run(int i){
   attempted=true;
   stage("Preview display released; opening VideoOut for Zink before Java");
   prospero_graphics_init();
+  stage("Preparing Zink screen before VM creation");
+  if (!clientgpu_ps5zink_prepare_screen()) {
+   finish(i,-1726,"Pre-JVM Zink screen preparation failed");
+   return;
+  }
+  stage("Zink screen and queues ready");
   int display_result = client_wsi_videoout_prepare();
   if (display_result < 0) {
    // The WSI owner permits one retry after two seconds, before any buffers exist.
@@ -267,7 +288,7 @@ void run(int i){
    {const_cast<char*>("-Djava.class.path=/app0/assets/java" LTS_MAJOR "/classes"),nullptr},
    {const_cast<char*>("-XX:-CreateCoredumpOnCrash"),nullptr},
    {const_cast<char*>("-XX:ErrorFile=/download0/java" LTS_MAJOR "-hs-error-%p.log"),nullptr},
-   {const_cast<char*>("-Xlog:class+init=info,gc=info:file=/download0/java" LTS_MAJOR "-startup-054-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
+   {const_cast<char*>("-Xlog:class+init=info,gc=info,jni+resolve=debug:file=/download0/java" LTS_MAJOR "-startup-055-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
    {const_cast<char*>("vfprintf"),reinterpret_cast<void*>(&print_vm)},
    {const_cast<char*>("exit"),reinterpret_cast<void*>(&exit_vm)},{const_cast<char*>("abort"),reinterpret_cast<void*>(&abort_vm)}
   };
@@ -329,7 +350,7 @@ bool update()noexcept{
 }
 void draw(Canvas&c)noexcept{
  c.gradient(color(16,28,42),color(8,13,22));
- c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap 054",54,color(235,243,250));
+ c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap 055",54,color(235,243,250));
  c.label(103,151,"Title screen test: row 2 hands the display to Minecraft.",24,color(157,175,193));
  for(int i=0;i<4;++i){int y=245+i*125;
   if(selected==i)c.rounded(95,y-5,1730,106,20,color(101,170,215));
