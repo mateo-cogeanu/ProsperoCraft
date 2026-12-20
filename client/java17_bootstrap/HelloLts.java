@@ -231,12 +231,20 @@ public final class HelloLts {
         } catch (NumberFormatException expected) { }
         final int[] worker = {0};
         Thread thread = new Thread(() -> worker[0] = nativeMultiply(17, 3), "Java"+major+" probe worker");
+        nativeStage(15);
         thread.start();
+        nativeStage(16);
         thread.join(5000);
         if (thread.isAlive() || worker[0] != 51) throw new AssertionError("Java thread/JNI");
 
    nativeStage(4);
-   stage("Java"+major+" real runtime; modules: desktop beans, XML, logging, management, unsupported");
+   String firstStage="Java"+major+" real runtime; modules: desktop beans, XML, logging, management, unsupported";
+   nativeStage(17);
+   log.println(firstStage);
+   nativeStage(18);
+   log.flush();
+   if(log.checkError())throw new java.io.IOException("Initial stage log write failed");
+   nativeStage(19);
    Class.forName("java.beans.PropertyChangeEvent");Class.forName("javax.xml.parsers.DocumentBuilderFactory");
    Class.forName("sun.misc.Unsafe");
    nativeStage(5);
