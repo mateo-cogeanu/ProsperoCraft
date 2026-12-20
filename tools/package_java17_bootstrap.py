@@ -63,7 +63,7 @@ def scope_openal_paths(openal, work, llvm, sdk):
     return result
 
 
-def graphics_options(bindings, work, llvm, runtime, sdk):
+def graphics_options(bindings, work, llvm, runtime, sdk, *, legacy_upload=False):
     pins = json.loads((ROOT / 'client/java17_bootstrap/graphics-pins.json').read_text())
     inputs = {}
     for binding in bindings:
@@ -81,6 +81,19 @@ def graphics_options(bindings, work, llvm, runtime, sdk):
     renames = work / 'graphics-imports.txt'
     symbols = ('calloc', 'free', 'malloc', 'pthread_create', 'pthread_join', 'realloc')
     renames.write_text(''.join(f'__real_{name} {name}\n' for name in symbols))
+    if legacy_upload:
+        # Keep the LTS linker unchanged. Give the build 300 adapter the public
+        # resolver name and rename only the pinned driver's definition.
+        resolver = 'clientgpu_ps5zink_get_proc_address'
+        with renames.open('a') as names:
+            names.write(f'{resolver} __real_{resolver}\n')
+        adapter = work / 'legacy-buffer-upload.o'
+        subprocess.run([llvm / 'bin/clang', '-target', 'x86_64-sie-ps5',
+                        '-std=c11', '-O2', '-fPIC', '-fno-stack-protector',
+                        '-fvisibility-nodllstorageclass=default', '-isysroot', sdk,
+                        '-isystem', sdk / 'target/include', f'-D__wrap_{resolver}={resolver}',
+                        '-c', ROOT / 'client/ports/zink/legacy_buffer_upload.c',
+                        '-o', adapter], check=True)
     graphics = work / 'graphics-support.o'
     subprocess.run([str(llvm / 'bin/llvm-objcopy'), '--redefine-syms=' + str(renames),
                     str(inputs['graphics']), str(graphics)], check=True)
@@ -90,6 +103,8 @@ def graphics_options(bindings, work, llvm, runtime, sdk):
                '--thread-atexit-provider', 'clientgpu_ps5___cxa_thread_atexit_impl',
                '--link-object', str(graphics), '--link-object', str(graphics_operators),
                '--link-object', str(inputs['sdl'])]
+    if legacy_upload:
+        options += ['--link-object', str(adapter)]
     for group in ('ps5clientgpu', 'ps5glfw', 'ps5zink'):
         options += ['--library', f'{group}={inputs[group]}']
     openal, operators = scope_cpp_allocator(inputs['ps5openal'], 'openal', work, llvm, runtime, sdk)
@@ -314,7 +329,7 @@ def main():
         return
     runtime = a.runtime_workspace.resolve()
     sdk = runtime / '.tools/native-sdk/ps5-payload-sdk'
-    graphics = graphics_options(a.graphics_input, work, a.llvm_home.resolve(), runtime, sdk)
+    graphics = graphics_options(a.graphics_input, work, a.llvm_home.resolve(), runtime, sdk, legacy_upload=True)
     iostream = stage_openal_iostream(work, a.llvm_home.resolve(), sdk)
     filebuf = scope_openal_filebuf(work, a.llvm_home.resolve(), sdk)
     lwjgl = scope_lwjgl_allocator(a.binding.resolve(), work, a.llvm_home.resolve(), a.lld.absolute())

@@ -31,6 +31,7 @@ extern "C" Initializer __jvm_init_array_start[],__jvm_init_array_end[];
 extern "C" unsigned ps5DemoPresentationTargetHz() noexcept { return 60; }
 struct VkInstance_T;
 using VulkanLoader = void (*(*)(VkInstance_T*, const char*))();
+extern "C" bool SDL_SetHint(const char*, const char*);
 extern "C" int glfwInit();
 extern "C" void glfwTerminate();
 extern "C" void glfwInitHint(int, int);
@@ -232,7 +233,7 @@ void run(int i){
   if(initialized){finish(i,-1710,"Already initialized; relaunch to repeat");return;}
   logfile=std::fopen("/download0/mc120-java" LTS_MAJOR "-bootstrap.log","a");
   if(!logfile){finish(i,errno?errno:-1711,"Cannot create private probe log");return;}
-  stage("ProsperoCraft Java " LTS_MAJOR " bootstrap057; original Minecraft demo title-screen test");
+  stage("ProsperoCraft Java " LTS_MAJOR " bootstrap058; original Minecraft demo title-screen test");
   stage(fault_stack_ready ? "Main stack capture configured" : "Main stack capture unavailable");
   std::fprintf(logfile, "Native entry addresses memcpy=%p memmove=%p memcmp=%p strlen=%p malloc=%p pthread_create=%p\n",
       reinterpret_cast<void*>(&std::memcpy), reinterpret_cast<void*>(&std::memmove),
@@ -256,6 +257,13 @@ void run(int i){
   attempted=true;
   stage("Preview display released; opening VideoOut for Zink before Java");
   prospero_graphics_init();
+#ifndef JNI_VERSION_21
+  if (!SDL_SetHint("PS5_LEGACY_GUI_VERTEX_UPLOAD", "1")) {
+   finish(i,-1727,"Legacy GUI upload hint refused");
+   return;
+  }
+  stage("Legacy GUI vertex upload enabled");
+#endif
   stage("Preparing Zink screen before VM creation");
   if (!clientgpu_ps5zink_prepare_screen()) {
    finish(i,-1726,"Pre-JVM Zink screen preparation failed");
@@ -299,7 +307,7 @@ void run(int i){
    {const_cast<char*>("-Djava.class.path=/app0/assets/java" LTS_MAJOR "/classes"),nullptr},
    {const_cast<char*>("-XX:-CreateCoredumpOnCrash"),nullptr},
    {const_cast<char*>("-XX:ErrorFile=/download0/java" LTS_MAJOR "-hs-error-%p.log"),nullptr},
-   {const_cast<char*>("-Xlog:class+init=info,gc=info,os+thread=info,jni+resolve=debug:file=/download0/java" LTS_MAJOR "-startup-057-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
+   {const_cast<char*>("-Xlog:class+init=info,gc=info,os+thread=info,jni+resolve=debug:file=/download0/java" LTS_MAJOR "-startup-058-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
    {const_cast<char*>("vfprintf"),reinterpret_cast<void*>(&print_vm)},
    {const_cast<char*>("exit"),reinterpret_cast<void*>(&exit_vm)},{const_cast<char*>("abort"),reinterpret_cast<void*>(&abort_vm)}
   };
@@ -361,7 +369,7 @@ bool update()noexcept{
 }
 void draw(Canvas&c)noexcept{
  c.gradient(color(16,28,42),color(8,13,22));
- c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap 057",54,color(235,243,250));
+ c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap 058",54,color(235,243,250));
  c.label(103,151,"Title screen test: row 2 hands the display to Minecraft.",24,color(157,175,193));
  for(int i=0;i<4;++i){int y=245+i*125;
   if(selected==i)c.rounded(95,y-5,1730,106,20,color(101,170,215));
