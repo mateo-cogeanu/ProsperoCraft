@@ -11,9 +11,12 @@ extern const char *SDL_GetHint(const char *name);
 
 static _Atomic(BufferDataProc) driver_buffer_data;
 
-#ifdef PS5_PROBE_SPLIT_UPLOAD
-typedef void (*SubDataProc)(unsigned int, ptrdiff_t, ptrdiff_t, const void *);
-static _Atomic(SubDataProc) driver_sub_data;
+#ifdef PS5_PROBE_MAPPED_UPLOAD
+typedef void *(*MapProc)(unsigned int, ptrdiff_t, ptrdiff_t, unsigned int);
+typedef unsigned char (*UnmapProc)(unsigned int);
+static _Atomic(MapProc) driver_map;
+static _Atomic(UnmapProc) driver_unmap;
+static atomic_flag fallback_reported = ATOMIC_FLAG_INIT;
 static atomic_flag reported = ATOMIC_FLAG_INIT;
 extern void client_gpu_stage(const char *, int);
 #endif
@@ -26,16 +29,26 @@ static void legacy_buffer_data(unsigned int target, ptrdiff_t size, const void *
     // Drop the old store before replacing a small immediate vertex upload.
     // Mesa otherwise reuses same-size storage through its discard path.
     if (target == GL_ARRAY_BUFFER && usage == GL_DYNAMIC_DRAW && data && size > 0 && size <= MAX_UPLOAD) {
-#ifdef PS5_PROBE_SPLIT_UPLOAD
-        // Test an empty allocation followed by an explicit full-range write.
-        SubDataProc write_range = atomic_load_explicit(&driver_sub_data, memory_order_acquire);
-        upload(target, size, NULL, usage);
-        write_range(target, 0, size, data);
-        if (!atomic_flag_test_and_set_explicit(&reported, memory_order_relaxed))
-            client_gpu_stage("First split dynamic vertex upload (bytes)", (int)size);
-        return;
-#else
         upload(target, 0, NULL, usage);
+#ifdef PS5_PROBE_MAPPED_UPLOAD
+        // Map the new store with normal synchronization. Unmap publishes the
+        // complete write before the next draw, without stalling every swap.
+        enum { GL_MAP_WRITE_BIT = 0x0002 };
+        MapProc map = atomic_load_explicit(&driver_map, memory_order_acquire);
+        UnmapProc unmap = atomic_load_explicit(&driver_unmap, memory_order_acquire);
+        upload(target, size, NULL, usage);
+        void *dst = map(target, 0, size, GL_MAP_WRITE_BIT);
+        if (dst) {
+            memcpy(dst, data, (size_t)size);
+            if (unmap(target)) {
+                if (!atomic_flag_test_and_set_explicit(&reported, memory_order_relaxed))
+                    client_gpu_stage("First mapped dynamic vertex upload (bytes)", (int)size);
+                return;
+            }
+        }
+        // Unmap can report a lost store. Replace all bytes in either failure case.
+        if (!atomic_flag_test_and_set_explicit(&fallback_reported, memory_order_relaxed))
+            client_gpu_stage("Mapped upload fallback (bytes)", (int)size);
 #endif
     }
     upload(target, size, data, usage);
@@ -51,14 +64,16 @@ GlProc __wrap_clientgpu_ps5zink_get_proc_address(const char *name)
     if (!enabled || strcmp(enabled, "1") != 0)
         return address;
 
-#ifdef PS5_PROBE_SPLIT_UPLOAD
-    GlProc sub_data = __real_clientgpu_ps5zink_get_proc_address("glBufferSubData");
-    if (!sub_data) {
-        client_gpu_stage("Split upload unavailable", 0);
+#ifdef PS5_PROBE_MAPPED_UPLOAD
+    GlProc map = __real_clientgpu_ps5zink_get_proc_address("glMapBufferRange");
+    GlProc unmap = __real_clientgpu_ps5zink_get_proc_address("glUnmapBuffer");
+    if (!map || !unmap) {
+        client_gpu_stage("Mapped upload unavailable", 0);
         return address;
     }
-    atomic_store_explicit(&driver_sub_data, (SubDataProc)sub_data, memory_order_release);
-    client_gpu_stage("Split upload resolver installed", 1);
+    atomic_store_explicit(&driver_map, (MapProc)map, memory_order_release);
+    atomic_store_explicit(&driver_unmap, (UnmapProc)unmap, memory_order_release);
+    client_gpu_stage("Mapped upload resolver installed", 1);
 #endif
     atomic_store_explicit(&driver_buffer_data, (BufferDataProc)address, memory_order_release);
     return (GlProc)legacy_buffer_data;
