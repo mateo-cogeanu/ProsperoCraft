@@ -86,6 +86,7 @@ def graphics_options(bindings, work, llvm, runtime, sdk, *, legacy_upload=False)
         # resolver name and rename only the pinned driver's definition.
         resolver = 'clientgpu_ps5zink_get_proc_address'
         with renames.open('a') as names:
+            names.write('clientgpu_ps5zink_swap_buffers probe_driver_swap_buffers\n')
             names.write(f'{resolver} __real_{resolver}\n')
         adapter = work / 'legacy-buffer-upload.o'
         subprocess.run([llvm / 'bin/clang', '-target', 'x86_64-sie-ps5',

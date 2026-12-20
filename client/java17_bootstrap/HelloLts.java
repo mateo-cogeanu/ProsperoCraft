@@ -183,6 +183,23 @@ public final class HelloLts {
   if (!Files.isRegularFile(assets.resolve("indexes/"+assetIndex+".json")))
    throw new IllegalStateException("Verified game asset index missing");
 
+  if(major==17) {
+   // Read only. Minecraft owns save creation, locking and link validation.
+   for(Path dir:new Path[]{game,game.resolve("saves"),game.resolve("saves/Demo_World")}) {
+    try {
+     var attrs=Files.readAttributes(dir,java.nio.file.attribute.BasicFileAttributes.class,
+                                   java.nio.file.LinkOption.NOFOLLOW_LINKS);
+     stage("No-follow metadata "+dir.getFileName()+" directory="+attrs.isDirectory());
+     if(!attrs.isDirectory())break;
+    } catch(java.nio.file.NoSuchFileException absent) {
+     stage("No-follow metadata "+dir.getFileName()+" absent");
+     break;
+    } catch(java.io.IOException failure) {
+     stage("No-follow metadata "+dir.getFileName()+" failed "+failure);
+     break;
+    }
+   }
+  }
   String[] args = {
    "--demo", "--disableMultiplayer", "--disableChat",
    "--username", "Player", "--uuid", "00000000-0000-0000-0000-000000000000",
@@ -190,7 +207,7 @@ public final class HelloLts {
    "--gameDir", game.toString(), "--assetsDir", assets.toString(), "--assetIndex", assetIndex,
    "--width", "1280", "--height", "720"
   };
-  System.setProperty("log4j.configurationFile", assets.resolveSibling("log4j2-demo.xml").toString());
+  System.setProperty("log4j.configurationFile", assets.resolveSibling("log4j2-demo.xml").toUri().toString());
   System.setProperty("java.awt.headless", "true");
   stage("Invoking original Minecraft "+gameVersion+" Main in demo mode");
   try {
