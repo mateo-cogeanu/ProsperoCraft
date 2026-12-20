@@ -92,7 +92,7 @@ def graphics_options(bindings, work, llvm, runtime, sdk, *, legacy_upload=False)
                         '-std=c11', '-O2', '-fPIC', '-fno-stack-protector',
                         '-fvisibility-nodllstorageclass=default', '-isysroot', sdk,
                         '-isystem', sdk / 'target/include', f'-D__wrap_{resolver}={resolver}',
-                        '-c', ROOT / 'client/ports/zink/legacy_buffer_upload.c',
+                        '-DPS5_PROBE_SPLIT_UPLOAD', '-c', ROOT / 'client/ports/zink/legacy_buffer_upload.c',
                         '-o', adapter], check=True)
     graphics = work / 'graphics-support.o'
     subprocess.run([str(llvm / 'bin/llvm-objcopy'), '--redefine-syms=' + str(renames),
