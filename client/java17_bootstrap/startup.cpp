@@ -233,7 +233,7 @@ void run(int i){
   if(initialized){finish(i,-1710,"Already initialized; relaunch to repeat");return;}
   logfile=std::fopen("/download0/mc120-java" LTS_MAJOR "-bootstrap.log","a");
   if(!logfile){finish(i,errno?errno:-1711,"Cannot create private probe log");return;}
-  stage("ProsperoCraft Java " LTS_MAJOR " bootstrap064; original Minecraft demo title-screen test");
+  stage("ProsperoCraft Java " LTS_MAJOR " bootstrap065; original Minecraft demo title-screen test");
   stage(fault_stack_ready ? "Main stack capture configured" : "Main stack capture unavailable");
   std::fprintf(logfile, "Native entry addresses memcpy=%p memmove=%p memcmp=%p strlen=%p malloc=%p pthread_create=%p\n",
       reinterpret_cast<void*>(&std::memcpy), reinterpret_cast<void*>(&std::memmove),
@@ -297,7 +297,15 @@ void run(int i){
    {const_cast<char*>("-Xms64m"),nullptr},{const_cast<char*>("-Xmx1024m"),nullptr},
 #endif
    {const_cast<char*>("-XX:UseAVX=0"),nullptr},{const_cast<char*>("-XX:UseSSE=2"),nullptr},
-   {const_cast<char*>("-XX:+UseSerialGC"),nullptr},{const_cast<char*>("-XX:ActiveProcessorCount=2"),nullptr},
+   {const_cast<char*>("-XX:+UseSerialGC"),nullptr},
+#ifdef JNI_VERSION_21
+   {const_cast<char*>("-XX:ActiveProcessorCount=2"),nullptr},
+#else
+   // Minecraft 1.20 derives its worker count from availableProcessors minus one.
+   {const_cast<char*>("-XX:ActiveProcessorCount=6"),nullptr},
+   {const_cast<char*>("-Dmax.bg.threads=5"),nullptr},
+   {const_cast<char*>("-Djava.util.concurrent.ForkJoinPool.common.parallelism=3"),nullptr},
+#endif
 #ifdef JNI_VERSION_21
    {const_cast<char*>("-XX:CompressedClassSpaceSize=16m"),nullptr},
 #else
@@ -312,7 +320,7 @@ void run(int i){
    {const_cast<char*>("-Djava.class.path=/app0/assets/java" LTS_MAJOR "/classes"),nullptr},
    {const_cast<char*>("-XX:-CreateCoredumpOnCrash"),nullptr},
    {const_cast<char*>("-XX:ErrorFile=/download0/java" LTS_MAJOR "-hs-error-%p.log"),nullptr},
-   {const_cast<char*>("-Xlog:class+init=info,gc=info,os+thread=info,jni+resolve=debug:file=/download0/java" LTS_MAJOR "-startup-064-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
+   {const_cast<char*>("-Xlog:class+init=info,gc=info,os+thread=info,jni+resolve=debug:file=/download0/java" LTS_MAJOR "-startup-065-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
    {const_cast<char*>("vfprintf"),reinterpret_cast<void*>(&print_vm)},
    {const_cast<char*>("exit"),reinterpret_cast<void*>(&exit_vm)},{const_cast<char*>("abort"),reinterpret_cast<void*>(&abort_vm)}
   };
@@ -374,7 +382,7 @@ bool update()noexcept{
 }
 void draw(Canvas&c)noexcept{
  c.gradient(color(16,28,42),color(8,13,22));
- c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap 064",54,color(235,243,250));
+ c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap 065",54,color(235,243,250));
  c.label(103,151,"Title screen test: row 2 hands the display to Minecraft.",24,color(157,175,193));
  for(int i=0;i<4;++i){int y=245+i*125;
   if(selected==i)c.rounded(95,y-5,1730,106,20,color(101,170,215));

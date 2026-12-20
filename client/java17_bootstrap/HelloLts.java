@@ -178,6 +178,45 @@ public final class HelloLts {
   }
  }
 
+ private static void sampleWorldThreads(PrintWriter out) {
+  int count=0;
+  for(var entry:Thread.getAllStackTraces().entrySet()) {
+   Thread thread=entry.getKey();
+   String name=thread.getName();
+   if(!(name.equals("Server thread") || name.equals("Render thread") ||
+        name.startsWith("Worker-") || name.startsWith("IO-Worker") ||
+        name.startsWith("ForkJoinPool") || name.startsWith("Netty")))continue;
+   out.println(name+" "+thread.getState());
+   StackTraceElement[] frames=entry.getValue();
+   for(int i=0;i<Math.min(24,frames.length);i++)out.println("  "+frames[i]);
+   if(++count>=32)break;
+  }
+  out.flush();
+ }
+
+ private static Thread watchWorld(Path root) {
+  Thread observer=new Thread(()->{
+   try(PrintWriter out=new PrintWriter(Files.newBufferedWriter(root.resolve("mc120-java17-threads.log")))) {
+    long start=System.nanoTime();
+    out.println("Processors="+Runtime.getRuntime().availableProcessors()+" max.bg.threads="+System.getProperty("max.bg.threads"));
+    out.flush();
+    for(int i=0;i<24;i++) {
+     Thread.sleep(i==0?60000:15000);
+     out.println("Snapshot ms="+(System.nanoTime()-start)/1000000);
+     sampleWorldThreads(out);
+     if(out.checkError())break;
+    }
+   } catch(InterruptedException stopped) {
+    Thread.currentThread().interrupt();
+   } catch(Throwable failure) {
+    stage("World thread observer unavailable: "+failure);
+   }
+  },"World diagnostics");
+  observer.setDaemon(true);
+  observer.start();
+  return observer;
+ }
+
  private static void launchDemo(ClassLoader loader, Path root, Path assets) throws Exception {
   Path game = Files.createDirectories(root.resolve(gameVersion.equals("1.20")?"mc120-demo":"mc"+gameVersion+"-demo"));
   if (!Files.isRegularFile(assets.resolve("indexes/"+assetIndex+".json")))
@@ -211,6 +250,18 @@ public final class HelloLts {
   // on the PS5 package mount and abort during Main initialization.
   System.setProperty("log4j.configurationFile", assets.resolveSibling("log4j2-demo.xml").toString());
   System.setProperty("java.awt.headless", "true");
+  PrintStream previousOut=System.out, previousErr=System.err, console=null;
+  Thread observer=null;
+  if(major==17) {
+   // Save fallback console output separately from the optional Log4j file.
+   try {
+    console=new PrintStream(Files.newOutputStream(root.resolve("mc120-java17-console.log")),true);
+    System.setOut(console);
+    System.setErr(console);
+   } catch(java.io.IOException unavailable) { stage("Console log unavailable: "+unavailable); }
+   try { observer=watchWorld(root); }
+   catch(Throwable failure) { stage("Cannot start world observer: "+failure); }
+  }
   stage("Invoking original Minecraft "+gameVersion+" Main in demo mode");
   try {
    Class<?> main = Class.forName("net.minecraft.client.main.Main", true, loader);
@@ -223,6 +274,13 @@ public final class HelloLts {
     // Keep the original failure pending even if reporting runs out of memory.
    }
    throw failure;
+  } finally {
+   if(observer!=null)observer.interrupt();
+   if(console!=null) {
+    System.setOut(previousOut);
+    System.setErr(previousErr);
+    console.close();
+   }
   }
   stage("Original Minecraft Main returned");
  }
