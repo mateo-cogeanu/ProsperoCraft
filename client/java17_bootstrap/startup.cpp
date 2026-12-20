@@ -73,7 +73,7 @@ unsigned previous=0;
 bool initialized=false,attempted=false,fault_stack_ready=false;
 int status[4]{};
 char details[4][120]{};
-const char*names[]={"Initialize matched Java " LTS_MAJOR " + LWJGL", "Create real Java " LTS_MAJOR " VM (-Xint)", "Launch Minecraft demo", "Automatic Java " LTS_MAJOR " VM shutdown"};
+const char*names[]={"Initialize matched Java " LTS_MAJOR " + LWJGL", "Create real Java " LTS_MAJOR " VM", "Launch Minecraft demo", "Automatic Java " LTS_MAJOR " VM shutdown"};
 unsigned color(unsigned r,unsigned g,unsigned b){return 0xff000000u|r|(g<<8)|(b<<16);}
 void stage(const char*text){if(logfile){std::fprintf(logfile,"%s\n",text);std::fflush(logfile);}}
 void notify_result(const char* text) {
@@ -233,7 +233,7 @@ void run(int i){
   if(initialized){finish(i,-1710,"Already initialized; relaunch to repeat");return;}
   logfile=std::fopen("/download0/mc120-java" LTS_MAJOR "-bootstrap.log","a");
   if(!logfile){finish(i,errno?errno:-1711,"Cannot create private probe log");return;}
-  stage("ProsperoCraft Java " LTS_MAJOR " bootstrap065; original Minecraft demo title-screen test");
+  stage("ProsperoCraft Java " LTS_MAJOR " bootstrap066; original Minecraft demo title-screen test");
   stage(fault_stack_ready ? "Main stack capture configured" : "Main stack capture unavailable");
   std::fprintf(logfile, "Native entry addresses memcpy=%p memmove=%p memcmp=%p strlen=%p malloc=%p pthread_create=%p\n",
       reinterpret_cast<void*>(&std::memcpy), reinterpret_cast<void*>(&std::memmove),
@@ -288,10 +288,18 @@ void run(int i){
   size_t n=f?std::fread(magic,1,4,f):0;if(f)std::fclose(f);
   if(n!=4||magic[0]!=0xda||magic[1]!=0xda||magic[2]!=0xfe||magic[3]!=0xca){finish(i,-1714,"Packaged Java " LTS_MAJOR " image preflight failed");return;}
   JavaVMOption options[]={
-   {const_cast<char*>("-Xint"),nullptr},
 #ifdef JNI_VERSION_21
+   {const_cast<char*>("-Xint"),nullptr},
+   {const_cast<char*>("-XX:ReservedCodeCacheSize=8m"),nullptr},
    {const_cast<char*>("-Xms16m"),nullptr},{const_cast<char*>("-Xmx192m"),nullptr},
 #else
+   // Compile hot terrain loops while keeping the first PS5 JIT trial to C1.
+   {const_cast<char*>("-Xmixed"),nullptr},
+   {const_cast<char*>("-XX:+TieredCompilation"),nullptr},
+   {const_cast<char*>("-XX:TieredStopAtLevel=1"),nullptr},
+   {const_cast<char*>("-XX:CICompilerCount=1"),nullptr},
+   {const_cast<char*>("-XX:ReservedCodeCacheSize=48m"),nullptr},
+   {const_cast<char*>("-Xlog:codecache=info,jit+compilation=debug:file=/download0/java17-jit-066-%p.log:uptimemillis,tags:filecount=1,filesize=2M"),nullptr},
    // The Java 17 Serial heap may be placed outside the compressed oop window.
    {const_cast<char*>("-XX:-UseCompressedOops"),nullptr},
    {const_cast<char*>("-Xms64m"),nullptr},{const_cast<char*>("-Xmx1024m"),nullptr},
@@ -311,7 +319,7 @@ void run(int i){
 #else
    {const_cast<char*>("-XX:-UseCompressedClassPointers"),nullptr},
 #endif
-   {const_cast<char*>("-XX:ReservedCodeCacheSize=8m"),nullptr},{const_cast<char*>("-XX:-UsePerfData"),nullptr},
+   {const_cast<char*>("-XX:-UsePerfData"),nullptr},
    {const_cast<char*>("-Xshare:off"),nullptr},{const_cast<char*>("-Duser.timezone=UTC"),nullptr},
    {const_cast<char*>("-Dlog4j2.disableJmx=true"),nullptr},
    {const_cast<char*>("-Dsun.nio.fs.chdirAllowed=true"),nullptr},
@@ -320,7 +328,7 @@ void run(int i){
    {const_cast<char*>("-Djava.class.path=/app0/assets/java" LTS_MAJOR "/classes"),nullptr},
    {const_cast<char*>("-XX:-CreateCoredumpOnCrash"),nullptr},
    {const_cast<char*>("-XX:ErrorFile=/download0/java" LTS_MAJOR "-hs-error-%p.log"),nullptr},
-   {const_cast<char*>("-Xlog:class+init=info,gc=info,os+thread=info,jni+resolve=debug:file=/download0/java" LTS_MAJOR "-startup-065-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
+   {const_cast<char*>("-Xlog:class+init=info,gc=info,os+thread=info,jni+resolve=debug:file=/download0/java" LTS_MAJOR "-startup-066-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
    {const_cast<char*>("vfprintf"),reinterpret_cast<void*>(&print_vm)},
    {const_cast<char*>("exit"),reinterpret_cast<void*>(&exit_vm)},{const_cast<char*>("abort"),reinterpret_cast<void*>(&abort_vm)}
   };
@@ -382,7 +390,7 @@ bool update()noexcept{
 }
 void draw(Canvas&c)noexcept{
  c.gradient(color(16,28,42),color(8,13,22));
- c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap 065",54,color(235,243,250));
+ c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap 066",54,color(235,243,250));
  c.label(103,151,"Title screen test: row 2 hands the display to Minecraft.",24,color(157,175,193));
  for(int i=0;i<4;++i){int y=245+i*125;
   if(selected==i)c.rounded(95,y-5,1730,106,20,color(101,170,215));
