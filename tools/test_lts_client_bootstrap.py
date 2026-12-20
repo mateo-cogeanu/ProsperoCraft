@@ -30,7 +30,8 @@ def run(args, row, validate):
         result = subprocess.run(command, cwd=work, text=True, capture_output=True, timeout=90)
         log = work / f'mc120-java{major}-stages.log'
         stages = log.read_text() if log.exists() else ''
-        required = ('Actual management/native RuntimeMXBean identity passed',
+        required = ('Verified vanilla resource roots and blit shader through ZipFS',
+                    'Actual management/native RuntimeMXBean identity passed',
                     f'Verified Minecraft {version} Java {major} LWJGL ',
                     'Default JCE and JSSE initialization passed',
                     f'Original Minecraft {version} parser reached required accessToken/version gate')

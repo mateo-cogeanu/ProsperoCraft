@@ -141,6 +141,43 @@ public final class HelloLts {
    throw failure;
   }
  }
+ // Vanilla finds its built-in resource roots through Paths.get(jar:...).
+ // Keep the URI mount alive until Main returns so that lookup uses this same provider.
+ private static java.nio.file.FileSystem mountClient(URL client) throws Exception {
+  try {
+   stage("Resolving built-in resource JAR");
+   Path jar=Path.of(client.toURI()).toRealPath();
+   var uri=java.net.URI.create("jar:"+jar.toUri());
+   stage("Mounting built-in resource JAR through ZipFS");
+   return java.nio.file.FileSystems.newFileSystem(uri,java.util.Map.of());
+  } catch(Exception | LinkageError failure) {
+   reportFailure("Mount client JAR",failure);
+   throw failure;
+  }
+ }
+
+ private static void checkResources(ClassLoader loader,java.nio.file.FileSystem mount) throws Exception {
+  try {
+   for(String root:new String[]{"assets","data"}) {
+    URL marker=loader.getResource(root+"/.mcassetsroot");
+    if(marker==null)throw new java.io.FileNotFoundException(root+"/.mcassetsroot");
+    Path path=Path.of(marker.toURI());
+    if(path.getFileSystem()!=mount || !Files.isRegularFile(path))
+     throw new java.io.IOException("Wrong resource root: "+marker);
+    if(root.equals("assets")) {
+     Path core=path.getParent().resolve("minecraft/shaders/core");
+     String suffix=gameVersion.startsWith("1.20")?"json":"fsh";
+     if(Files.readString(core.resolve("blit_screen."+suffix)).isBlank())
+      throw new java.io.IOException("Empty blit shader");
+    }
+   }
+   stage("Verified vanilla resource roots and blit shader through ZipFS");
+  } catch(Exception | LinkageError failure) {
+   reportFailure("Read vanilla resources",failure);
+   throw failure;
+  }
+ }
+
  private static void launchDemo(ClassLoader loader, Path root, Path assets) throws Exception {
   Path game = Files.createDirectories(root.resolve(gameVersion.equals("1.20")?"mc120-demo":"mc"+gameVersion+"-demo"));
   if (!Files.isRegularFile(assets.resolve("indexes/"+assetIndex+".json")))
@@ -224,7 +261,9 @@ public final class HelloLts {
    nativeStage(11);
    // One coherent owner for the complete old binding, overlay and original game.
    nativeStage(12);
-   try(URLClassLoader loader=new URLClassLoader(urls,ClassLoader.getPlatformClassLoader())) {
+   try(URLClassLoader loader=new URLClassLoader(urls,ClassLoader.getPlatformClassLoader());
+       var mount=mountClient(urls[1])) {
+    checkResources(loader,mount);
     nativeStage(13);
     ClassLoader previous=Thread.currentThread().getContextClassLoader();
     Thread.currentThread().setContextClassLoader(loader);
