@@ -17,6 +17,8 @@ def install(runtime, app, candidate):
         titles = ('PPSA99891', 'PPSA99892')
     if candidate == '325':
         titles = ('PPSA99893', 'PPSA99894')
+    if candidate == '326':
+        titles = ('PPSA99895', 'PPSA99896')
     for group, title in zip(('331', '332'), titles):
         source = runtime / 'dist' / title
         worker = source / 'eboot.bin'
