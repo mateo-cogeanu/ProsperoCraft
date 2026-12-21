@@ -2,6 +2,7 @@
 final class ProsperoVersions {
  static boolean legacy26(String id){return id!=null&&id.matches("26\\.[0-9][A-Za-z0-9._-]{0,70}");}
  static boolean release121(String id){return id!=null&&id.matches("1\\.21(?:\\.\\d{1,2})?");}
- static boolean valid(String id){return legacy26(id)||release121(id);}
- static boolean catalog(String id,String type,boolean snapshots){return release121(id)?"release".equals(type):legacy26(id)&&("release".equals(type)||snapshots);}
+ static boolean java17(String id){return id!=null&&id.matches("1[.](18([.][12])?|(19|20)([.][1-4])?)");}
+ static boolean valid(String id){return legacy26(id)||release121(id)||java17(id);}
+ static boolean catalog(String id,String type,boolean snapshots){return (release121(id)||java17(id)&&"01.000.319".equals(ProsperoBuild.VERSION))?"release".equals(type):legacy26(id)&&("release".equals(type)||snapshots);}
 }

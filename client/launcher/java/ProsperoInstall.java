@@ -65,7 +65,7 @@ public final class ProsperoInstall {
   ArrayList<Version> versions=new ArrayList<>();
   for(JsonElement item:object(bytes).getAsJsonArray("versions")){JsonObject row=item.getAsJsonObject();String id=row.get("id").getAsString(),type=row.get("type").getAsString();
    if(ProsperoVersions.catalog(id,type,snapshots)){String url=row.get("url").getAsString(),sha=row.get("sha1").getAsString();safeUrl(url);if(!sha.matches("[a-f0-9]{40}"))throw new IOException("Invalid metadata hash");versions.add(new Version(id,type,url,sha));}}
-  versions.sort(java.util.Comparator.comparingInt(v->ProsperoVersions.release121(v.id())?1:0));
+  versions.sort(java.util.Comparator.comparingInt(v->ProsperoVersions.java17(v.id())?2:ProsperoVersions.release121(v.id())?1:0));
   return List.copyOf(versions);
  }
  private void obtain(FilePin pin,BooleanSupplier cancelled)throws Exception {obtain(pin,cancelled,false);}
@@ -111,11 +111,16 @@ public final class ProsperoInstall {
   if(metadata==null){if(offline)throw new IOException("Cached version metadata is unavailable. Connect online to refresh this instance.");metadata=json(version.url,cancelled);}
   if(!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(metadata)).equals(version.sha1))throw new IOException("Version metadata checksum mismatch");
   JsonObject meta=object(metadata);if(!version.id.equals(meta.get("id").getAsString()))throw new IOException("Version metadata identity mismatch");
-  int javaMajor=meta.getAsJsonObject("javaVersion").get("majorVersion").getAsInt();if((ProsperoVersions.release121(version.id)&&javaMajor!=21)||javaMajor<8||javaMajor>100)throw new IOException("Invalid publisher Java requirement");
+  int javaMajor=meta.getAsJsonObject("javaVersion").get("majorVersion").getAsInt();if((ProsperoVersions.java17(version.id)&&javaMajor!=17)||(ProsperoVersions.release121(version.id)&&javaMajor!=21)||javaMajor<8||javaMajor>100)throw new IOException("Invalid publisher Java requirement");
   if(!"net.minecraft.client.main.Main".equals(meta.get("mainClass").getAsString()))throw new IOException("Unsupported client entry point");
-  Receipt receipt=new Receipt();receipt.javaMajor=javaMajor;if(ProsperoVersions.release121(version.id))receipt.runtimeJavaMajor=Runtime.version().feature();receipt.version=version.id;receipt.assetIndex=meta.getAsJsonObject("assetIndex").get("id").getAsString();receipt.window="GLFW";receipt.renderer=(ProsperoVersions.release121(version.id)||(ProsperoGraphics.enabled()&&ProsperoGraphics.release261(version.id)))?"ZINK":"VULKAN";
+  Receipt receipt=new Receipt();receipt.javaMajor=javaMajor;if(ProsperoVersions.java17(version.id))receipt.runtimeJavaMajor=17;if(ProsperoVersions.release121(version.id))receipt.runtimeJavaMajor=Runtime.version().feature();receipt.version=version.id;receipt.assetIndex=meta.getAsJsonObject("assetIndex").get("id").getAsString();receipt.window="GLFW";receipt.renderer=(ProsperoVersions.java17(version.id)||ProsperoVersions.release121(version.id)||(ProsperoGraphics.enabled()&&ProsperoGraphics.release261(version.id)))?"ZINK":"VULKAN";
   String client="versions/"+version.id+"/client.jar";receipt.files.add(pin(client,meta.getAsJsonObject("downloads").getAsJsonObject("client")));receipt.classpath.add(client);
   for(var item:meta.getAsJsonArray("libraries")){JsonObject lib=item.getAsJsonObject();String name=lib.get("name").getAsString();if(name.contains(":natives-")||(name.startsWith("io.netty:netty-transport-native-")&&name.split(":").length>3)||!allowed(lib))continue;
+   if(ProsperoVersions.java17(version.id)){
+    if(lib.has("natives"))continue;
+    FilePin override=ProsperoJava17.override(version.id,name);
+    if(override!=null){receipt.files.add(override);receipt.classpath.add(override.path);continue;}
+   }
    if(name.startsWith("org.lwjgl:lwjgl-sdl:"))receipt.window="SDL";
    JsonObject downloads=lib.getAsJsonObject("downloads");if(downloads==null||!downloads.has("artifact"))continue;JsonObject artifact=downloads.getAsJsonObject("artifact");String path="libraries/"+artifact.get("path").getAsString();relative(root,path);receipt.files.add(pin(path,artifact));receipt.classpath.add(path);
   }

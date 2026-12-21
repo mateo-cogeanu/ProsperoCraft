@@ -16,6 +16,49 @@ public final class HelloLts {
  private static native int nativeMultiply(int a,int b);
  private static PrintWriter log;
  private static String gameVersion, group, assetIndex;
+ // Set once by the launcher worker before run(). No account data in argv or JVM options.
+ private static String launchKey;
+ private static String[] gameArgs;
+ private static URL[] readLaunch(Path path,String ticket)throws Exception {
+  byte[] key=java.util.HexFormat.of().parseHex(ticket.substring(4));
+  byte[] encoded;
+  try(var stream=Files.newInputStream(path,java.nio.file.LinkOption.NOFOLLOW_LINKS)){
+   encoded=stream.readNBytes(131073);
+  }
+  if(encoded.length>131072||encoded.length<28)throw new java.io.IOException("Invalid launch packet");
+  var cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+  cipher.init(javax.crypto.Cipher.DECRYPT_MODE,new javax.crypto.spec.SecretKeySpec(key,"AES"),
+              new javax.crypto.spec.GCMParameterSpec(128,encoded,0,12));
+  java.util.Arrays.fill(key,(byte)0);
+  byte[] plain=cipher.doFinal(encoded,12,encoded.length-12);
+  Files.delete(path);
+  try(var in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(plain))){
+   gameVersion=in.readUTF();
+   group=switch(gameVersion){
+    case "1.18","1.18.1","1.18.2","1.19","1.19.1","1.19.2","1.19.3","1.19.4","1.20","1.20.1" -> "331";
+    case "1.20.2","1.20.3","1.20.4" -> "332";
+    default -> throw new java.io.IOException("Unknown Java 17 release");
+   };
+   if(major!=17||!ticket.startsWith(group+"-"))throw new java.io.IOException("Binding mismatch");
+   int count=in.readUnsignedShort();
+   if(count<8||count>128)throw new java.io.IOException("Invalid classpath");
+   URL[] urls=new URL[count+1];
+   urls[0]=Path.of("/app0/assets/java17/extra/lwjgl"+group+".jar").toUri().toURL();
+   for(int i=1;i<=count;i++)urls[i]=Path.of(in.readUTF()).toUri().toURL();
+   int argc=in.readUnsignedShort();
+   if(argc<2||argc>64)throw new java.io.IOException("Invalid launch options");
+   gameArgs=new String[argc];
+   for(int i=0;i<argc;i++)gameArgs[i]=in.readUTF();
+   if(in.read()!=-1)throw new java.io.IOException("Unexpected launch data");
+   assetIndex=option("--assetIndex");
+   if(!gameVersion.equals(option("--version")))throw new java.io.IOException("Game release mismatch");
+   return urls;
+  }finally{java.util.Arrays.fill(plain,(byte)0);}
+ }
+ private static String option(String key){
+  for(int i=0;i+1<gameArgs.length;i++)if(key.equals(gameArgs[i]))return gameArgs[i+1];
+  throw new IllegalArgumentException("Missing "+key);
+ }
  private static final int major=Runtime.version().feature();
 
  // The verified publisher manifest, not the user's saved instance, selects the binding.
@@ -218,7 +261,17 @@ public final class HelloLts {
  }
 
  private static void launchDemo(ClassLoader loader, Path root, Path assets) throws Exception {
-  Path game = Files.createDirectories(root.resolve(gameVersion.equals("1.20")?"mc120-demo":"mc"+gameVersion+"-demo"));
+  if(gameArgs!=null)assets=Path.of(option("--assetsDir"));
+  Path game = gameArgs!=null?Path.of(option("--gameDir")):Files.createDirectories(root.resolve(gameVersion.equals("1.20")?"mc120-demo":"mc"+gameVersion+"-demo"));
+  if(gameArgs!=null){
+   Files.createDirectories(game);
+   Path temp=Files.createDirectories(game.resolve("native-cache"));
+   System.setProperty("user.dir",game.toString());
+   System.setProperty("user.home",game.toString());
+   System.setProperty("java.io.tmpdir",temp.toString());
+   System.setProperty("io.netty.native.workdir",temp.toString());
+   System.setProperty("jna.tmpdir",temp.toString());
+  }
   if (!Files.isRegularFile(assets.resolve("indexes/"+assetIndex+".json")))
    throw new IllegalStateException("Verified game asset index missing");
 
@@ -239,7 +292,7 @@ public final class HelloLts {
     }
    }
   }
-  String[] args = {
+  String[] args = gameArgs!=null?gameArgs:new String[]{
    "--demo", "--disableMultiplayer", "--disableChat",
    "--username", "Player", "--uuid", "00000000-0000-0000-0000-000000000000",
    "--accessToken", "0", "--version", gameVersion, "--versionType", "release",
@@ -248,7 +301,7 @@ public final class HelloLts {
   };
   // Keep the plain path. The file URI makes Log4j call File.getCanonicalFile
   // on the PS5 package mount and abort during Main initialization.
-  System.setProperty("log4j.configurationFile", assets.resolveSibling("log4j2-demo.xml").toString());
+  System.setProperty("log4j.configurationFile", (gameArgs!=null?Path.of("/app0/assets/java17/extra/log4j2-demo.xml"):assets.resolveSibling("log4j2-demo.xml")).toString());
   System.setProperty("java.awt.headless", "true");
   PrintStream previousOut=System.out, previousErr=System.err, console=null;
   Thread observer=null;
@@ -262,7 +315,7 @@ public final class HelloLts {
    try { observer=watchWorld(root); }
    catch(Throwable failure) { stage("Cannot start world observer: "+failure); }
   }
-  stage("Invoking original Minecraft "+gameVersion+" Main in demo mode");
+  stage("Invoking original Minecraft "+gameVersion+(gameArgs==null?" demo":" Vanilla instance"));
   try {
    Class<?> main = Class.forName("net.minecraft.client.main.Main", true, loader);
    nativeStage(14);
@@ -330,10 +383,15 @@ public final class HelloLts {
    stage("Actual management/native RuntimeMXBean identity passed");
    nativeStage(10);
    Path folder=Path.of(System.getProperty(prefix+"jars","/app0/assets/java"+major+"/extra"));
+   URL[] urls;
+   if(launchKey!=null){
+    urls=readLaunch(root.resolve("prospero-java17.launch"),launchKey);
+    launchKey=null;
+   }else{
    java.util.List<String> names=Files.readAllLines(folder.resolve("classpath.list"));
    if(names.size()<2||names.size()>128)throw new AssertionError("Invalid verified classpath count");
    java.util.HashSet<String> unique=new java.util.HashSet<>();
-   URL[] urls=new URL[names.size()];
+   urls=new URL[names.size()];
    for(int i=0;i<names.size();i++){
     String name=names.get(i);
     if(!name.matches("[0-9]{3}-[A-Za-z0-9_.-]+\\.jar")||!unique.add(name))
@@ -343,6 +401,7 @@ public final class HelloLts {
    profile(names);
    assetIndex=Files.readString(folder.resolve("asset-index.txt")).strip();
    if(!assetIndex.matches("[0-9]{1,6}"))throw new IllegalArgumentException("Invalid asset index");
+   }
    nativeStage(11);
    // One coherent owner for the complete old binding, overlay and original game.
    nativeStage(12);

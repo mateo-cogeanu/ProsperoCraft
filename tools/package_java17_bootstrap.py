@@ -302,14 +302,17 @@ def main():
     p.add_argument('--graphics-input', action='append', default=[], metavar='NAME=PATH')
     p.add_argument('--offline', action='store_true')
     p.add_argument('--game-assets', type=Path, help='Verified original Minecraft asset tree')
+    p.add_argument('--launcher-worker', action='store_true', help='Stage a signed Java 17 process for the instance launcher')
     p.add_argument('--prepare-only', action='store_true')
     a = p.parse_args()
     row, validate = choices[a.version]
-    if not a.prepare_only and (row['id'], row['javaMajor']) != ('1.20', 17):
+    if a.launcher_worker and (a.version not in ('1.20','1.20.2') or a.prepare_only or a.game_assets):
+        p.error('Worker requires the 1.20 or 1.20.2 binding profile and no bundled assets')
+    if not a.launcher_worker and not a.prepare_only and (row['id'], row['javaMajor']) != ('1.20', 17):
         p.error('Only the original 1.20 Java 17 probe has a reviewed installable package')
     if not a.prepare_only and not all((a.runtime_workspace, a.llvm_home, a.lld, a.ffi_core, a.image_dir)):
         p.error('Packaging requires --runtime-workspace, --llvm-home, --lld, --ffi-core and --image-dir')
-    if not a.prepare_only and not a.game_assets:
+    if not a.launcher_worker and not a.prepare_only and not a.game_assets:
         p.error('--game-assets is required to package the demo test')
     jdk = java_home(a.java_home, required_major=row['javaMajor'])
     work = a.work_dir.resolve()
@@ -340,10 +343,29 @@ def main():
         '-DPS5_SHADERC_MAX_REPORTS=16', '-DPS5_SHADERC_PROBE_STACK=1',
         '-DPS5_SHADERC_FAULT_LOG="/download0/mc120-java17-fault.log"',
         '-c',str(ROOT / 'client/ports/shaderc/fault.c'),'-o',str(fault)], check=True)
+    probe = ROOT / 'client/java17_bootstrap'
+    extras = work / 'publisher'
+    group = '332' if a.version == '1.20.2' else '331'
+    if a.launcher_worker:
+        probe = work / 'consumer'
+        shutil.copytree(ROOT / 'client/java17_bootstrap', probe)
+        for header in ('ports/zink/submit_policy.hpp', 'startup/shader_cache_budget.hpp'):
+            (work / header).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / 'client' / header, work / header)
+        entry = probe / 'startup.cpp'
+        entry.write_text(f'#define PROSPERO_JAVA17_WORKER "{group}"\n' + entry.read_text())
+        # Separate staging identities prevent replacing an existing standalone probe.
+        param = probe / 'param.json'
+        identity = '99883' if group == '331' else '99884'
+        param.write_text(param.read_text().replace('99878', identity).replace('01.000.070', '01.000.319'))
+        extras = work / 'worker-assets'
+        extras.mkdir()
+        shutil.copyfile(probe / 'log4j2-demo.xml', extras / 'log4j2-demo.xml')
+        shutil.copyfile(work / 'publisher' / f'000-lwjgl{group}-ps5-overlay.jar', extras / f'lwjgl{group}.jar')
     subprocess.run([sys.executable, str(runtime / 'tools/package_java_lts_probe.py'),
-        '--major','17','--probe-dir',str(ROOT / 'client/java17_bootstrap'),
-        '--extra-assets',str(work / 'publisher'),'--management','--imageio','--compiler-tls',
-        '--library','lwjgl331=' + str(lwjgl),
+        '--major','17','--probe-dir',str(probe),
+        '--extra-assets',str(extras),'--management','--imageio','--compiler-tls',
+        '--library',f'lwjgl{group}=' + str(lwjgl),
         '--link-object',str(a.ffi_core.resolve()),'--link-object',str(fault),
         '--link-object',str(iostream),'--link-object',str(filebuf),'--llvm-home',str(a.llvm_home.resolve()),
         '--lld',str(a.lld.absolute()),'--boot-jdk',str(jdk),'--image-dir',str(a.image_dir.resolve()),

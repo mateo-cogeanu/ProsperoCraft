@@ -16,7 +16,8 @@ public final class ClientStartup25 {
  public static native boolean cleanSystemExit(boolean arm);
  private static boolean normalQuit=false;
  public static boolean normalQuit(){return normalQuit;}
- public static String serverBoot(){return ProsperoLauncher.serverBoot();}
+ private static String java17Ticket;
+ public static String serverBoot(){return java17Ticket!=null?java17Ticket:ProsperoLauncher.serverBoot();}
  public static boolean gamePreflight()throws Exception{return ProsperoLauncher.verifySelected();}
  public static String[] launcherTick(int buttons){return ProsperoLauncher.nativeTick(buttons);}
  private static void stage(String text){checkpoint("MC Startup083: "+text);}
@@ -421,6 +422,8 @@ public final class ClientStartup25 {
    }
    clientInstance=ProsperoLauncher.selectedInstanceId();
    ProsperoFailure.clear(reports);
+   java17Ticket=ProsperoLauncher.java17Launch(selectedArguments);
+   if(java17Ticket!=null){stage("Starting selected Java 17 Vanilla instance");normalQuit=true;return;}
    stage("Launcher display closed; handing off to original Minecraft Main");
    if(!gamePreflight())throw new IllegalStateException("Original artifact preflight failed; inspect startup logs");
    stage("PS5_LAUNCH phase=PREPARE_INSTANCE");

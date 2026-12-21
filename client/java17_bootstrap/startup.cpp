@@ -192,7 +192,24 @@ void report_exception(JNIEnv*e,jthrowable error,int depth){
  else if(cause&&cause!=error)report_exception(e,cause,depth+1);
  if(cause)e->DeleteLocalRef(cause);if(type)e->DeleteLocalRef(type);
 }
+#ifdef PROSPERO_JAVA17_WORKER
+static char worker_key[69]{};
+static int restart_launcher(){
+ const char* args[]={"--prospero-library",nullptr};
+ return sceSystemServiceLoadExec("/app0/eboot.bin",args);
+}
+#endif
 int register_stage(JNIEnv*e,jclass klass){
+#ifdef PROSPERO_JAVA17_WORKER
+ auto field=e->GetStaticFieldID(klass,"launchKey","Ljava/lang/String;");
+ if(!field)return -1730;
+ auto key=e->NewStringUTF(worker_key);
+ std::memset(worker_key,0,sizeof(worker_key));
+ if(!key)return -1730;
+ e->SetStaticObjectField(klass,field,key);
+ e->DeleteLocalRef(key);
+ if(e->ExceptionCheck())return -1730;
+#endif
  JNINativeMethod n{const_cast<char*>("nativeStage"),const_cast<char*>("(I)V"),reinterpret_cast<void*>(&java_stage)};
  return e->RegisterNatives(klass,&n,1)==JNI_OK?0:-1722;
 }
@@ -216,7 +233,11 @@ void exit_vm(int n) {
   std::snprintf(message, sizeof(message), "Minecraft exited with status %d. Probe logs saved.", n);
   notify_result(message);
  }
+#ifdef PROSPERO_JAVA17_WORKER
+ const int result = restart_launcher();
+#else
  const int result = sceSystemServiceLoadExec("exit", nullptr);
+#endif
  if (logfile) {
   std::fprintf(logfile, "PS5 title exit returned 0x%08x; close the title manually\n",
                static_cast<unsigned>(result));
@@ -370,7 +391,7 @@ void run(int i){
  stage("Entering DestroyJavaVM");int rc=vm->DestroyJavaVM();if(rc==JNI_OK){vm=nullptr;env=nullptr;}
  finish(i,rc,"DestroyJavaVM returned; relaunch for another VM");
 }
-bool update()noexcept{
+[[maybe_unused]] bool update()noexcept{
  if(pending==1)return false; // Java and the game start after the preview releases VideoOut.
  if(pending>=0){int i=pending;pending=-1;run(i);return true;}
  if(pad<0)return false;
@@ -388,7 +409,7 @@ bool update()noexcept{
  }
  return changed;
 }
-void draw(Canvas&c)noexcept{
+[[maybe_unused]] void draw(Canvas&c)noexcept{
  c.gradient(color(16,28,42),color(8,13,22));
  c.label(100,65,"Minecraft / Java " LTS_MAJOR " bootstrap 070",54,color(235,243,250));
  c.label(103,151,"Title screen test: row 2 hands the display to Minecraft.",24,color(157,175,193));
@@ -419,6 +440,27 @@ extern "C" int client_input_present_trace(int) { return 0; }
 extern "C" void client_input_present_note(const char*, unsigned, long long) {}
 extern "C" const char* prospero_gpu_display_name() { return "PS5 AMD Radeon"; }
 
+#ifdef PROSPERO_JAVA17_WORKER
+int main(int argc,char** argv){
+ for(int i=0;i+1<argc;i++)if(argv[i]&&argv[i+1]&&!std::strcmp(argv[i],"--prospero-java17")){
+  auto value=argv[i+1];
+  if(std::strlen(value)==68&&!std::strncmp(value,PROSPERO_JAVA17_WORKER "-",4)
+      &&std::strspn(value+4,"0123456789abcdef")==64){
+   std::memcpy(worker_key,value,69);
+   std::memset(value,0,68);
+  }
+ }
+ if(!worker_key[0]){notify_result("Invalid Java 17 launch request");return restart_launcher();}
+ fault_stack_ready=configure_fault_stack();
+ sceUserServiceInitialize(nullptr);
+ run(0);
+ if(status[0]==1)run(1);
+ if(status[1]==1)run(2);
+ if(status[2]!=1)notify_result("Java 17 could not start Minecraft. Check the game logs.");
+ std::fflush(nullptr);
+ return restart_launcher();
+}
+#else
 int main(){
  fault_stack_ready = configure_fault_stack();
  // Preserve prior bytes and make this unauthenticated probe's diagnostics readable
@@ -456,3 +498,5 @@ int main(){
  // The Mesa WSI owner retains VideoOut for this process. Keep logs mounted.
  for (;;) sleep(1);
 }
+
+#endif

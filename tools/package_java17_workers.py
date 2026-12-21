@@ -1,0 +1,49 @@
+"""Bundle only the signed Java 17 workers, port files and shared runtime."""
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+
+def install(runtime, app):
+    records = {}
+    for group, title in [('331', 'PPSA99883'), ('332', 'PPSA99884')]:
+        source = runtime / 'dist' / title
+        worker = source / 'eboot.bin'
+        if (source / 'sce_module/libc.prx').read_bytes() != (app / 'sce_module/libc.prx').read_bytes():
+            raise ValueError('Different native C library in Java 17 worker')
+        subprocess.run([runtime / 'build/native/host/ps5-native-tool', 'self', '--inspect', '--file', worker], check=True)
+        files = {f'java17-{group}.bin': worker}
+        for base in ('assets/java17', 'licenses'):
+            for path in (source / base).rglob('*'):
+                if not path.is_file():
+                    continue
+                dest = path.relative_to(source).as_posix()
+                if base == 'licenses':
+                    dest = 'licenses/java17/' + path.name
+                if dest.endswith('.jar') and dest != f'assets/java17/extra/lwjgl{group}.jar':
+                    raise ValueError('Unexpected bundled library')
+                dest = dest.replace('/consumer-probe/', f'/consumer-{group}/')
+                files[dest] = path
+        for dest, path in files.items():
+            sha = hashlib.sha256(path.read_bytes()).hexdigest()
+            if dest in records and records[dest] != sha:
+                raise ValueError('Java 17 workers disagree on ' + dest)
+            records[dest] = sha
+            (app / dest).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, app / dest)
+    (app.parent / 'java17-workers.json').write_text(json.dumps(records, indent=2)+'\n')
+
+
+def verify(archive, work):
+    records = json.loads((work / 'java17-workers.json').read_text())
+    for name in ('java17-331.bin', 'java17-332.bin', 'assets/java17/classes/HelloLts.class',
+                 'assets/java17/extra/lwjgl331.jar', 'assets/java17/extra/lwjgl332.jar',
+                 'assets/java17/lib/modules', 'assets/java17/lib/libawt.so', 'assets/java17/lib/liblcms.so'):
+        if name not in records:
+            raise ValueError('Missing Java 17 file ' + name)
+    for name, digest in records.items():
+        if hashlib.sha256(archive.read('PPSA99874/' + name)).hexdigest() != digest:
+            raise ValueError('Java 17 archive mismatch ' + name)
+    return {'PPSA99874/' + name for name in records}

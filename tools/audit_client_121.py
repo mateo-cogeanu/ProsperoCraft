@@ -67,12 +67,12 @@ def main():
         allowed = {'PPSA99874/eboot.bin', 'PPSA99874/sce_sys/param.json', prefix + 'client-probe.jar',
                    prefix + 'lib/libjava.so', prefix + 'resident-libraries-audit.json',
                    prefix + 'classes/prosperocraft-build.properties', prefix+'log4j2-startup.xml', prefix+'launcher-icons/attribution.json', prefix+'launcher-icon-source/attribution.json', prefix+'launcher-toolkit/instance_icons.hpp'}
-        if candidate in ('280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'):
+        if candidate in ('280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'):
             allowed.update({prefix + 'lib/modules', prefix + 'release'})
             with TemporaryDirectory(prefix='prosperocraft-http-package-') as temporary:
                 original = Path(old.extract(prefix + 'lib/modules', Path(temporary) / 'old'))
                 expanded = Path(new.extract(prefix + 'lib/modules', Path(temporary) / 'new'))
-                http_audit = verify_http_image(java_home(args.java_home), original, expanded, legacy_unsafe=candidate in ('291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'))
+                http_audit = verify_http_image(java_home(args.java_home), original, expanded, legacy_unsafe=candidate in ('291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'))
             if http_audit != json.loads(new.read(prefix + HTTP_IMAGE_AUDIT)):
                 raise ValueError('Packaged HTTP module audit differs from image contents')
             if new.read(prefix + 'release').decode() != release_with_http_module(old.read(prefix + 'release').decode()):
@@ -81,10 +81,10 @@ def main():
             raise ValueError('Unexpected baseline change: ' + repr(changed))
         added = sorted(set(names) - set(old.namelist()))
         older_provider = {prefix + n for n in ('ports/' + OSHI6410_JAR, 'oshi6410-source-pin.json',
-                                                'oshi6410-platform-audit.json')} if candidate in ('257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317') else set()
-        if candidate in ('280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'):
+                                                'oshi6410-platform-audit.json')} if candidate in ('257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319') else set()
+        if candidate in ('280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'):
             older_provider.add(prefix + HTTP_IMAGE_AUDIT)
-        if candidate in ('281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'):
+        if candidate in ('281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'):
             keyboard_mod = prefix + 'ports/' + CONTROLIFY_KEYBOARD_MOD
             older_provider.add(keyboard_mod)
             mod_bytes = new.read(keyboard_mod)
@@ -104,6 +104,17 @@ def main():
             policy = new.read(prefix + 'classes/ProsperoControlifyKeyboard.class')
             if CONTROLIFY_KEYBOARD_MOD.encode() not in launcher or b'fabric.addMods' not in policy:
                 raise ValueError('Missing launcher integration for the keyboard companion')
+        worker_bytes = 0
+        if candidate == '319':
+            from package_java17_workers import verify
+            workers = verify(new, args.build_dir)
+            if not workers.issubset(added):
+                raise ValueError('Worker must be additive')
+            worker_bytes = sum(new.getinfo(n).file_size for n in workers)
+            # Two signed processes (~56 MB each) share one Java 17 image.
+            if worker_bytes > 160 * 1024 * 1024:
+                raise ValueError('Java 17 installation exceeds 160 MiB')
+            older_provider.update(workers)
         for n in added:
             if not (n in older_provider or n in replacement_icons or n.startswith(prefix + 'lwjgl333-source/') or n.startswith(prefix + 'classes/') or n.startswith(prefix+'native-presentation-source/') or n.startswith(prefix+'storage-source/') or n.startswith(prefix+'oshi665-source/') or n.startswith(prefix+'sdl-resolution-source/') or
                     n in {prefix + 'ports/' + TINYFD_JAR, prefix+'native-presentation-audit.json',prefix+'storage-path-audit.json',prefix+'graphics-resolution-audit.json',prefix+'oshi665-platform-audit.json', prefix+'sdl-resolution-audit.json',prefix+'ports/oshi-6.6.5-ps5-platform.jar',prefix + 'lwjgl333-integration-audit.json', prefix + 'ports/lwjgl-3.3.3-ps5-overlay.jar',
@@ -127,7 +138,7 @@ def main():
         for name, digest in os_audit['source_sha256'].items():
             if hashlib.sha256(new.read(prefix + 'oshi665-source/' + name)).hexdigest() != digest:
                 raise ValueError('OSHI665 packaged source mismatch')
-        if candidate in ('257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'):
+        if candidate in ('257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'):
             old_audit = json.loads(new.read(prefix + 'oshi6410-platform-audit.json'))
             source_pin = new.read(prefix + 'oshi6410-source-pin.json')
             if (old_audit['version'] != '6.4.10' or source_pin != OSHI6410_PIN.read_bytes()
@@ -160,7 +171,7 @@ def main():
                     if not n.endswith('.class') and n not in ('prosperocraft-build.properties','prosperocraft-121.txt') and previous.read(n) != probe.read(n):
                         raise ValueError('Existing probe resource changed: ' + n)
         growth = sum(i.file_size for i in new.infolist()) - sum(i.file_size for i in old.infolist())
-        if growth > 8 * 1024 * 1024:
+        if growth - worker_bytes > 8 * 1024 * 1024:
             raise ValueError('Exceeds approved provisional8MiB budget; reassess before handoff')
         registry = json.loads(new.read(prefix + 'resident-libraries-audit.json'))
         if registry['library_symbol_prefixes'] != {'lwjgl333': 'lwjgl333_'}:
@@ -189,7 +200,7 @@ def main():
     for value in (b'PS5_RENDER_SIZE',b'PS5 selected render resolution is malformed or unavailable'):
         if value not in linked_text:raise ValueError('Missing selected-resolution native path')
     native = args.lwjgl333_build / 'ps5/lwjgl333.o'
-    if candidate in ('263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'):
+    if candidate in ('263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'):
         native_audit = json.loads((native.parent / 'audit.json').read_text())
         adapter = native.parent / 'closures_wx.c.o'
         sizes = subprocess.check_output([str(args.llvm_nm), '-S', str(adapter)], text=True)
@@ -242,12 +253,12 @@ def main():
     manifest = json.loads((baseline / 'manifest.json').read_text())
     linked = [json.loads(line) for line in (args.build_dir / f'link{candidate}.rsp').read_text().splitlines()]
     replaced = {'inputs/062-backend.o', 'inputs/031-embedded-jvm.o', 'inputs/022-renderer.o','inputs/110-graphics-support.o','inputs/104-main.o', 'inputs/044-embedded-ps5sdl.o', 'inputs/032-embedded-java.o', 'inputs/109-builtin-libraries.o'}
-    if candidate in ('260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'):
+    if candidate in ('260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'):
         replaced.add('inputs/048-embedded-jnidispatch.o')
         pin = json.loads((ROOT / 'client/launcher/jna-loader-runtime.json').read_text())
         jna = args.build_dir / 'registry/embedded-jnidispatch.o'
         expected_group = pin['group_sha256']
-        if candidate in ('262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'):
+        if candidate in ('262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'):
             provider = json.loads((ROOT / 'client/launcher/jna-provider.json').read_text())
             expected_group = provider['resident_group_sha256']
             undefined = {line.split()[-1] for line in subprocess.check_output(
@@ -268,11 +279,11 @@ def main():
     for row in manifest['files']:
         if sha(baseline / row['path']) != row['sha256']:
             raise ValueError('Retained relink input corrupted: ' + row['path'])
-    sync_pin = json.loads((ROOT / ('client/launcher/native-pressure-runtime.json' if candidate in ('294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317') else 'client/launcher/native-ledger-runtime.json' if candidate == '293' else 'client/launcher/extra-mutex-runtime.json')).read_text())
+    sync_pin = json.loads((ROOT / ('client/launcher/native-pressure-runtime.json' if candidate in ('294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319') else 'client/launcher/native-ledger-runtime.json' if candidate == '293' else 'client/launcher/extra-mutex-runtime.json')).read_text())
     hotspot = args.build_dir / 'registry/embedded-jvm.o'
     if linked.count(str(hotspot.resolve())) != 1 or sha(hotspot) != sync_pin['object_sha256']:
         raise ValueError('Wrong HotSpot runtime in the link')
-    if candidate in ('293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'):
+    if candidate in ('293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'):
         verify_hotspot_features(args.llvm_nm, hotspot, candidate)
     synchronization_symbols = {'JVM_PS5SetExtraMutexReserveEnabled', '_ZN15PlatformMonitorC2Eb', '_ZN5MutexC2ENS_4RankEPKcbb',
         '_ZN10MethodData27initialize_extra_data_locksEv',
@@ -293,7 +304,7 @@ def main():
         raise ValueError('Missing/duplicate rebuilt SDL group')
     stack_patch = '0008-radv-shader-object-stage-storage.patch'
     patches = graphics_audit['wsi_diagnostics']['source_recipe']['patches']
-    if (stack_patch in patches) != (candidate in ('250', '251', '252', '253', '254', '255', '256', '257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')):
+    if (stack_patch in patches) != (candidate in ('250', '251', '252', '253', '254', '255', '256', '257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')):
         raise ValueError('Wrong linked RADV shader-stage storage policy')
     graphics = [Path(n) for n in linked if n.endswith('/graphics-support.o')]
     if len(graphics) != 1 or sha(graphics[0]) != graphics_audit['objects_sha256']['graphics-support.o']:
@@ -327,27 +338,27 @@ def main():
         raise ValueError('Unexpected Fabric 26.1 observer policy')
     if (b'-Dps5.save263Observer=true\0' in elf) != (candidate == '255'):
         raise ValueError('Unexpected 26.3 save observer policy')
-    if (b'-Dps5.world2612Observer=true\0' in elf) != (candidate in ('266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')):
+    if (b'-Dps5.world2612Observer=true\0' in elf) != (candidate in ('266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')):
         raise ValueError('Unexpected 26.1.2 world observer policy')
     if b'-Dps5.startupObserver=false\0' not in elf:
         raise ValueError('Unexpected startup snapshot policy')
     if b'PS5_UI presentation requestedHz=120' not in elf or b'fpsMilli=' not in elf:raise ValueError('Missing actual presentation/timing path')
-    for option in (b'-Dps5.zip.maxOpenFiles=8', (b'-Xmx3072m' if candidate in ('292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317') else b'-Xmx1536m'), b'-XX:CompressedClassSpaceSize=64m',
+    for option in (b'-Dps5.zip.maxOpenFiles=8', (b'-Xmx3072m' if candidate in ('292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319') else b'-Xmx1536m'), b'-XX:CompressedClassSpaceSize=64m',
                    b'-XX:ReservedCodeCacheSize=144m',
                    b'-XX:TieredStopAtLevel=4', b'-XX:CICompilerCount=2', b'-XX:+UseZGC',
                    b'-XX:+SafepointTimeout', b'-XX:SafepointTimeoutDelay=250', b'-XX:-AbortVMOnSafepointTimeout'):
         if option + b'\0' not in elf:
             raise ValueError(f'Retained option missing from actual{candidate} ELF: ' + option.decode())
     for marker, expected in ((b'-XX:SoftMaxHeapSize=1536m', candidate in ('292', '293')),
-                             (b'-XX:SoftMaxHeapSize=2304m', candidate in ('294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')),
-                             (b'PS5 native direct full-budget ledger requested49152slots/768MiB', candidate in ('294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')),
+                             (b'-XX:SoftMaxHeapSize=2304m', candidate in ('294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')),
+                             (b'PS5 native direct full-budget ledger requested49152slots/768MiB', candidate in ('294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')),
                              (b'PS5 native direct capacity requested4096slots/512MiB', candidate == '292'),
                              (b'PS5 native direct full-budget ledger requested32768slots/512MiB', candidate == '293')):
         if (marker + b'\0' in elf) != expected:
             raise ValueError('Unexpected large-mod memory policy: ' + marker.decode())
     worker_trial = candidate == '276'
-    tuned_workers = candidate in ('275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')
-    for option, expected in ((b'-XX:ActiveProcessorCount=4', candidate not in ('275', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')),
+    tuned_workers = candidate in ('275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')
+    for option, expected in ((b'-XX:ActiveProcessorCount=4', candidate not in ('275', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')),
                              (b'-XX:ActiveProcessorCount=6', tuned_workers),
                              (b'-Dmax.bg.threads=3', worker_trial),
                              (b'-Dmax.bg.threads=5', tuned_workers),
@@ -356,7 +367,7 @@ def main():
                              (b'PS5_CHUNK_TRIAL workers=5 activeProcessors=6', worker_trial)):
         if (option + b'\0' in elf) != expected:
             raise ValueError('Unexpected chunk worker option: ' + option.decode())
-    if (b'-XX:ZOldGCThreads=1\0' in elf) != (candidate in ('249', '250', '251', '252', '253', '254', '255', '256', '257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')):
+    if (b'-XX:ZOldGCThreads=1\0' in elf) != (candidate in ('249', '250', '251', '252', '253', '254', '255', '256', '257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')):
         raise ValueError('Unexpected ZGC old-generation worker policy')
     if (b'PS5_ZINK command reordering disabled for GUI corruption trial\n' in elf) != (candidate == '297'):
         raise ValueError('Unexpected Zink command order trial policy')
@@ -364,19 +375,19 @@ def main():
         raise ValueError('Wrong Zink draw barrier trial scope')
     if (b'PS5_RADV hierarchical depth disabled for GUI corruption trial\n' in elf) != (candidate == '299'):
         raise ValueError('Wrong RADV hierarchical depth trial scope')
-    if (b'--prospero-server\0' in elf) != (candidate in ('303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')):
+    if (b'--prospero-server\0' in elf) != (candidate in ('303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')):
         raise ValueError('Wrong dedicated server restart scope')
-    if (b'PS5_ZINK using Vulkan pipelines for shaders\n' in elf) != (candidate in ('252', '253', '254', '255', '256', '257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')):
+    if (b'PS5_ZINK using Vulkan pipelines for shaders\n' in elf) != (candidate in ('252', '253', '254', '255', '256', '257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')):
         raise ValueError('Unexpected Zink shader object opt-out policy')
-    if (b'PS5_ZINK pipeline shaders with synchronous compilation\0' in elf) != (candidate in ('253', '254', '255', '256', '257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')):
+    if (b'PS5_ZINK pipeline shaders with synchronous compilation\0' in elf) != (candidate in ('253', '254', '255', '256', '257', '258', '259', '260', '261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')):
         raise ValueError('Unexpected Zink synchronous compilation policy')
-    if (b'PS5_MESA_CACHE persistent directory ready\0' in elf) != (candidate in ('285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')):
+    if (b'PS5_MESA_CACHE persistent directory ready\0' in elf) != (candidate in ('285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')):
         raise ValueError('Unexpected persistent Mesa shader cache policy')
     if b'-XX:ConcGCThreads=2\0' not in elf:
         raise ValueError('Missing ZGC concurrent worker budget')
     source = (args.build_dir / 'registry/builtin-libraries.cpp').read_text()
     linked_names = symbols(args.llvm_nm, linked_symbols, external=False)
-    if ('__wrap_clientgpu_ps5zink_get_proc_address' in linked_names) != (candidate in ('300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317')):
+    if ('__wrap_clientgpu_ps5zink_get_proc_address' in linked_names) != (candidate in ('300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319')):
         raise ValueError('Wrong legacy Zink upload adapter scope')
     if 'lwjgl333_prospero_ffi_reserve_prime' not in linked_names:
         raise ValueError('333 callback reserve not linked')
@@ -384,7 +395,7 @@ def main():
         raise ValueError('Pre-JVM reserve priming missing from actual executable')
     if 'std::strcmp(name,"lwjgl333") == 0' not in source:
         raise ValueError('No scoped builtin handle')
-    if candidate in ('261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317'):
+    if candidate in ('261', '262', '263', '264', '265', '266', '267', '268', '269', '270', '271', '272', '273', '274', '275', '276', '278', '279', '280', '281', '282', '283', '284', '285', '286', '287', '288', '289', '290', '291', '292', '293', '294', '295', '296', '297', '298', '299', '300', '301', '302', '303', '304', '305', '306', '307', '308', '309', '310', '311', '312', '313', '314', '315', '316', '317', '319'):
         resident_audit = json.loads((args.build_dir / 'registry/builtin-resident-audit.json').read_text())
         expected = ['jnidispatch', 'ps5glfw', 'ps5openal']
         if resident_audit.get('library_scoped_handles') != expected:
@@ -398,7 +409,7 @@ def main():
         raise ValueError('Missing accepted ZIP budget8')
     audit = {'package_sha256': sha(args.package), 'version': args.app_version, 'title_id': 'PPSA99874',
              'package_bytes': args.package.stat().st_size, 'zip_growth_bytes': args.package.stat().st_size - args.baseline_package.stat().st_size,
-             'uncompressed_growth_bytes': growth, 'baseline_changed_files': changed, 'removed_logo_assets': sorted(retired_icons), 'added_files': added,
+             'uncompressed_growth_bytes': growth, 'java17_worker_bytes': worker_bytes, 'baseline_changed_files': changed, 'removed_logo_assets': sorted(retired_icons), 'added_files': added,
              'matched_native_declarations': counts, 'unsupported_nonplatform_native_declarations': sorted(absent),
              'tinyfd': 'Original 3.4.1 parent JAR and 3.3.3 instance binding match 11 retained adapter JNI declarations',
              'retained_link_input_sha256': retained,
