@@ -2,13 +2,13 @@
 
 # ProsperoCraft
 
-**Minecraft Java Edition running natively on PlayStation 5, powered by a Native Java 25 Runtime.**
+**Minecraft Java Edition running natively on PlayStation 5, powered by native Java 17 and Java 25 runtimes.**
 
 Download Minecraft on your console, keep separate instances for worlds and mods, and play with DualSense controls, native Vulkan graphics, game audio and voice chat. ProsperoCraft includes Microsoft sign-in and offline profiles, a Modrinth content browser, controller remapping, six launcher themes and early beta LAN server hosting.
 
 **[Download the latest release](https://github.com/mateo-cogeanu/ProsperoCraft/releases/latest)** · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/mateo-cogeanu/ProsperoCraft/issues/new/choose)
 
-ProsperoCraft handles Minecraft installation, accounts, input and game integration. Its [Native Java 25 Runtime](https://github.com/mateo-cogeanu/ps5-java25-homebrew) is maintained separately. Official Minecraft game JARs and asset objects are downloaded and verified from the publisher, not bundled with the app.
+ProsperoCraft handles Minecraft installation, accounts, input and game integration. Its [native Java runtime project](https://github.com/mateo-cogeanu/ps5-java25-homebrew) is maintained separately. Official Minecraft game JARs and asset objects are downloaded and verified from the publisher, not bundled with the app.
 
 ## What can I play?
 
@@ -19,6 +19,7 @@ ProsperoCraft handles Minecraft installation, accounts, input and game integrati
 | **26.1 / 26.1.1 / 26.1.2** | Supported. | Supported with matching loader, mod and shader versions. |
 | **26.4 snapshots 1–6** | Available behind **Settings → Show Snapshots**. Use separate test worlds. | Selectable when matching loader and mod versions exist; not validated. |
 | **1.21 through 1.21.11** | Supported. | Supported. |
+| **1.20.1** | Supported on Java 17. | Coming soon. |
 | **Other versions** | May download, but Play stays blocked. | NeoForge is not available yet. |
 
 Compatible displays can run at up to 120 Hz, with a 60 Hz fallback. This is not a constant 120 FPS guarantee. [High-refresh details](docs/client-high-refresh-097.md).
@@ -27,12 +28,16 @@ Compatible displays can run at up to 120 Hz, with a 60 Hz fallback. This is not 
 
 You need a PS5 with a working homebrew install and launch workflow, an internet connection for downloads and sign-in, and either a Microsoft account that owns Minecraft Java Edition or a local offline profile.
 
-1. **Back up your worlds first.** Preserve **`/download0/ProsperoCraft`**, which holds instances, downloads, settings and saved account data.
+1. **Back up your worlds first.** Check **Data and downloads** in Settings and preserve your active library, including your instances and saves. Depending on the installation, check both `/data/ProsperoCraft/library` and `/download0/ProsperoCraft`.
 2. Download **`PPSA99874.zip`** from the [latest release](https://github.com/mateo-cogeanu/ProsperoCraft/releases/latest). `SHA256SUMS` sits beside it for verification.
 3. Extract the complete **`PPSA99874`** folder and install or replace the app through your homebrew workflow, keeping all files together.
 4. Launch ProsperoCraft. Existing instances and downloads are kept when the data folder is preserved.
 
 The app requests 4 GiB of storage. **The separate server package shares title ID PPSA99874, so installing one replaces the other.** ProsperoStore availability can lag behind GitHub releases.
+
+### Import a world from PC
+
+Close the world and zip its Java Edition save folder, including `level.dat`. Pair the browser manager, choose an instance with matching Minecraft and mod versions, open **Worlds** and upload the ZIP. Keep your original backup. Open **Singleplayer** to find the imported save.
 
 ### First launch
 
@@ -93,7 +98,7 @@ If Play says **Coming soon**, check the version and loader against the table abo
 ![ProsperoCraft roadmap](assets/roadmap/prosperocraft-roadmap.png)
 
 - **Third-party accounts:** Ely.by first, alongside Microsoft, for compatible community servers and skins. [Ely.by documentation](https://docs.ely.by/en/minecraft-auth.html)
-- **Minecraft 1.20.x:** Vanilla 1.20 through 1.20.6. [Compatibility plan](docs/client-1.20-plan.md)
+- **Minecraft 1.20.x:** Expand Vanilla support beyond 1.20.1. [Compatibility plan](docs/client-1.20-plan.md)
 - **Forge and NeoForge.** [NeoForge research](docs/client-neoforge-plan.md)
 
 See the [changelog](CHANGELOG.md) for every release and its validation.

@@ -1,5 +1,25 @@
 # Changelog
 
+## 01.000.330 · Vanilla 1.20.1 and world imports, 2026-12-21
+
+### Vanilla 1.20.1
+
+- Play Minecraft Java Edition 1.20.1 on PS5 with the new native Java 17 runtime. Choose **1.20.1 → Vanilla** when creating an instance.
+- Other listed Java 17 versions and mod loaders for 1.20.1 are marked **Coming soon**. Existing 1.21.x and 26.x support is unchanged.
+
+### Bring your PC worlds to PS5
+
+- Close the world on your PC and zip its Java Edition save folder, including `level.dat`.
+- Pair the browser manager, open an instance with the same Minecraft version and mods, then choose **Worlds** and upload the ZIP. Open **Singleplayer** to find the imported world.
+- Keep the original as a backup. Imports create a separate save and won’t overwrite an existing world.
+
+### Bug fixes
+
+- Improved recovery from interrupted Minecraft downloads and reuse of verified version metadata.
+- Fixed flickering text and controller startup on the Java 17 client.
+
+[Build and PS5 validation](docs/validation/client330-java17-availability.md)
+
 ## 01.000.316 · Content browser and storage management, 2026-12-13
 
 ### Mods, shaders and resource packs
