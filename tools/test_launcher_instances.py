@@ -37,7 +37,39 @@ var store=new ProsperoLibrary(root.resolve("store"));if(!store.instances().isEmp
   for(int resolution=0;resolution<ProsperoLibrary.RESOLUTIONS.length;resolution++){reopened.settings().resolution=resolution;reopened.save();if(new ProsperoLibrary(root.resolve("store")).settings().resolution!=resolution)throw new AssertionError("resolution not retained");}
   var install=new ProsperoInstall(root.resolve("cache"),InstanceCheck::open);var versions=install.catalog(false,()->false);if(versions.size()!=1)throw new AssertionError();var receipt=install.install(versions.get(0),3,(s,d,t)->{},()->false);install.verify(receipt);
   if(!receipt.version.equals("26.1")||!receipt.assetIndex.equals("32")||receipt.classpath.size()!=2||receipt.files.size()!=4||!Files.readString(root.resolve("cache/versions/26.1/client.jar")).equals("original client bytes"))throw new AssertionError("wrong version/classifier/asset dedup");
-  int before=reads;install.install(versions.get(0),3,(s,d,t)->{},()->false);if(reads!=before+1)throw new AssertionError("verified cache downloaded again");
+  int before=reads;install.install(versions.get(0),3,(s,d,t)->{},()->false);if(reads!=before)throw new AssertionError("verified cache downloaded again");
+  { Path retryRoot=root.resolve("retry-cache");
+  var mirrorHits=new java.util.concurrent.atomic.AtomicInteger();
+  var retryInstaller=new ProsperoInstall(retryRoot,url->{
+   if(url.startsWith("https://piston-meta.mojang.com/"))throw new java.net.UnknownHostException("piston-meta.mojang.com");
+   if(url.startsWith("https://launchermeta.mojang.com/")){
+    mirrorHits.incrementAndGet();return open(url.replace("launchermeta.mojang.com","piston-meta.mojang.com"));
+   }
+   return open(url);
+  });
+  var selected=retryInstaller.catalog(false,()->false).get(0);
+  retryInstaller.verify(retryInstaller.install(selected,1,(t,d,n)->{},()->false));
+  if(mirrorHits.get()!=3)throw new AssertionError("Expected backup host for catalog, metadata and index");
+  Path retryMetadata=retryRoot.resolve("versions/26.1/metadata.json");
+  Files.writeString(retryMetadata,"bad");
+  retryInstaller.install(selected,1,(t,d,n)->{},()->false);
+  if(mirrorHits.get()!=4||!hash(Files.readAllBytes(retryMetadata)).equals(selected.sha1()))throw new AssertionError("Bad metadata reused");
+  var invalid=new ProsperoInstall(retryRoot,url->new ByteArrayInputStream(bytes("{}")));
+  if(!invalid.catalog(false,()->false).equals(List.of(selected)))throw new AssertionError("Invalid catalog replaced good cache");
+  var interrupted=new ProsperoInstall(root.resolve("partial"),url->{if(url.equals(META))return open(url);throw new IOException("fixture interrupted");});
+  denied(()->interrupted.install(selected,1,(t,d,n)->{},()->false));
+  if(!hash(Files.readAllBytes(root.resolve("partial/versions/26.1/metadata.json"))).equals(selected.sha1()))throw new AssertionError("Lost verified metadata");
+  var tries=new java.util.concurrent.atomic.AtomicInteger();
+  var shortRead=new ProsperoInstall(root.resolve("short"),url->tries.incrementAndGet()==1?new ByteArrayInputStream(bytes("original")):open(url));
+  var pin=new ProsperoInstall.FilePin("file.jar",JAR,hash(files.get(JAR)),files.get(JAR).length);
+  long[] visible={0};
+  shortRead.obtain(pin,()->false,false,n->visible[0]+=n);
+  if(tries.get()!=2||visible[0]!=pin.size()-1||!Files.readString(root.resolve("short/file.jar")).equals("original client bytes"))throw new AssertionError("Retry progress mismatch");
+  var stop=new java.util.concurrent.atomic.AtomicBoolean();
+  var cancelRetry=new ProsperoInstall(root,url->{stop.set(true);throw new java.net.UnknownHostException();});
+  denied(()->cancelRetry.json(META,stop::get));
+  System.out.println("PASS metadata failover, cache reuse, damaged cache recovery, partial download, progress and cancellation");
+  }
   Path streamingCache=root.resolve("streaming-cache");var streamed=new java.util.concurrent.atomic.AtomicBoolean();var sawProgress=new java.util.concurrent.atomic.AtomicBoolean();
   var streaming=new ProsperoInstall(streamingCache,url->{if(!url.equals(JAR))return open(url);byte[] body=files.get(url);return new ByteArrayInputStream(body){public synchronized int read(byte[] b,int off,int len){if(pos>0&&pos<body.length&&sawProgress.get())streamed.set(true);return super.read(b,off,Math.min(len,4));}};});
   streaming.install(versions.get(0),1,(t,d,n)->{if(d>0&&d<n){sawProgress.set(true);try{Thread.sleep(110);}catch(InterruptedException stopped){Thread.currentThread().interrupt();}}},()->false);
@@ -102,7 +134,7 @@ var store=new ProsperoLibrary(root.resolve("store"));if(!store.instances().isEmp
   recoveryMenu.tick(0x4000);int menuReads=reads;recoveryMenu.tick(0x4000);waitFor(recoveryMenu);
   if(!recoveryMenu.tick(0)[2].contains("Launch cache refreshed")||!recoveryMenu.tick(0)[11].equals("4")||reads!=menuReads)throw new AssertionError("quick menu not local/in-place");
   recoveryMenu.tick(0x4000);recoveryMenu.tick(0x40);recoveryMenu.tick(0x4000);waitFor(recoveryMenu);
-  if(!recoveryMenu.tick(0)[2].contains("Download complete")||reads!=menuReads+2)throw new AssertionError("full repair route lost: "+recoveryMenu.tick(0)[2]+" requests="+(reads-menuReads));
+  if(!recoveryMenu.tick(0)[2].contains("Download complete")||reads!=menuReads+1)throw new AssertionError("full repair route lost: "+recoveryMenu.tick(0)[2]+" requests="+(reads-menuReads));
   Files.delete(supportedRoot.resolve("cache/versions/26.3/receipt.json"));int automaticReads=reads;
 
   var preparations=new java.util.concurrent.atomic.AtomicInteger();

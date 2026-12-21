@@ -28,7 +28,7 @@ public final class ProsperoInstall {
  static InputStream network(String url)throws Exception {return network(url,u->(HttpsURLConnection)u.openConnection());}
  static InputStream network(String url,Connection connection)throws Exception {
   safeUrl(url);HttpsURLConnection c=connection.open(URI.create(url).toURL());c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setRequestProperty("User-Agent",ProsperoBuild.USER_AGENT);
-  try{if(c.getResponseCode()!=200)throw new IOException("Publisher download HTTP "+c.getResponseCode());return responseBody(c);}catch(Exception error){c.disconnect();throw error;}
+  try{int status=c.getResponseCode();if(status!=200)throw new HttpFailure(status);return responseBody(c);}catch(Exception error){c.disconnect();throw error;}
  }
  // A completed GET may return its socket to the JDK keep-alive pool. Explicit
  // disconnect is reserved for refused, truncated, failed or cancelled bodies.
@@ -52,14 +52,78 @@ public final class ProsperoInstall {
  static String hash(Path path)throws Exception {var digest=MessageDigest.getInstance("SHA-1");try(var in=Files.newInputStream(path)){byte[] chunk=new byte[65536];for(int n;(n=in.read(chunk))!=-1;)digest.update(chunk,0,n);}return HexFormat.of().formatHex(digest.digest());}
  static void save(Path path,String text)throws IOException {Files.createDirectories(path.getParent());Path temp=path.resolveSibling(path.getFileName()+".tmp");Files.writeString(temp,text,StandardCharsets.UTF_8);Files.move(temp,path,StandardCopyOption.REPLACE_EXISTING);}
  static JsonObject object(byte[] bytes)throws IOException {try{return JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();}catch(RuntimeException e){throw new IOException("Invalid publisher metadata");}}
+ private static final class HttpFailure extends IOException {
+  final int status;
+  HttpFailure(int status){super("Publisher download HTTP "+status);this.status=status;}
+ }
+ private interface Fetch<T>{T read(String address)throws Exception;}
+ private static String alternate(String url){
+  String primary="https://piston-meta.mojang.com/";
+  if(url.startsWith(primary))return "https://launchermeta.mojang.com/"+url.substring(primary.length());
+  return url;
+ }
+ private static <T> T retry(String url,BooleanSupplier cancelled,Fetch<T> fetch)throws Exception{
+  String address=url;
+  for(int attempt=1;;attempt++){
+   active(cancelled);
+   try{return fetch.read(address);}
+   catch(IOException failure){
+    active(cancelled);
+    boolean dns=failure instanceof UnknownHostException;
+    boolean timeout=failure instanceof SocketTimeoutException;
+    boolean temporary=dns||timeout||failure instanceof SocketException||failure instanceof EOFException||
+      failure instanceof HttpFailure http&&(http.status==408||http.status==429||http.status>=500&&http.status<=599);
+    if(!temporary)throw failure;
+    String host=URI.create(address).getHost();
+    System.err.println("PS5_DOWNLOAD host="+host+" attempt="+attempt+" error="+failure.getClass().getSimpleName());
+    if(attempt>=3||(dns&&attempt>=2&&alternate(url).equals(url))){
+     String message=dns?"DNS lookup failed for "+host+". Check your PS5 network and DNS settings.":
+       timeout?"Connection to "+host+" timed out. Retry the download.":
+       failure instanceof HttpFailure?"Publisher service unavailable. Try again later.":
+       "Could not reach "+host+". Check your connection and retry.";
+     throw new IOException(message,failure);
+    }
+    String next=attempt==1?alternate(url):url;
+    // The target JDK caches failed lookups for ten seconds. Switch hosts first.
+    int delay=dns?(attempt==1&&!next.equals(address)?0:10250):attempt*500;
+    for(int left=delay;left>0;left-=100){
+     active(cancelled);
+     try{Thread.sleep(Math.min(100,left));}
+     catch(InterruptedException stopped){Thread.currentThread().interrupt();throw new IOException("Download cancelled.",stopped);}
+    }
+    address=next;
+   }
+  }
+ }
  byte[] json(String url,BooleanSupplier cancelled)throws Exception {
-  safeUrl(url);active(cancelled);try(var in=source.open(url)){byte[] bytes=in.readNBytes(2*1024*1024+1);if(bytes.length>2*1024*1024)throw new IOException("Publisher metadata too large");active(cancelled);return bytes;}
+  safeUrl(url);
+  return retry(url,cancelled,address->{
+   try(var in=source.open(address)){
+    byte[] bytes=in.readNBytes(2*1024*1024+1);
+    if(bytes.length>2*1024*1024)throw new IOException("Publisher metadata too large");
+    active(cancelled);return bytes;
+   }
+  });
  }
  List<Version> catalog(boolean snapshots,BooleanSupplier cancelled)throws Exception {
+  Path path=root.resolve("catalog.json");
   byte[] bytes;
-  try{bytes=json(MANIFEST,cancelled);save(root.resolve("catalog.json"),new String(bytes,StandardCharsets.UTF_8));}
-  catch(Exception offline){active(cancelled);Path cached=root.resolve("catalog.json");if(!Files.isRegularFile(cached))throw offline;bytes=Files.readAllBytes(cached);}
-  return versions(bytes,snapshots);
+  List<Version> result;
+  try{
+   bytes=json(MANIFEST,cancelled);
+   result=versions(bytes,snapshots);
+   if(result.isEmpty())throw new IOException("Publisher returned an empty version list");
+  }catch(IOException|RuntimeException failure){
+   active(cancelled);
+   try{
+    result=versions(cached(path),snapshots);
+    if(!result.isEmpty())return result;
+   }catch(IOException|RuntimeException ignored){}
+   throw failure;
+  }
+  ProsperoDownloads.noLinks(path);ProsperoDownloads.noLinks(path.resolveSibling("catalog.json.tmp"));
+  save(path,new String(bytes,StandardCharsets.UTF_8));
+  return result;
  }
  private List<Version> versions(byte[] bytes,boolean snapshots)throws Exception {
   ArrayList<Version> versions=new ArrayList<>();
@@ -76,12 +140,25 @@ public final class ProsperoInstall {
   if(Files.isRegularFile(path)&&Files.size(path)==pin.size&&hash(path).equals(pin.sha1))return;
   if(offline)throw new IOException("Required cache files are missing or damaged. Connect online to refresh this instance.");
   Files.createDirectories(path.getParent());Path temp=path.resolveSibling(path.getFileName()+".part");ProsperoDownloads.noLinks(temp);
-  try{
-   var digest=MessageDigest.getInstance("SHA-1");long count=0,reported=0;
-   try(var in=source.open(pin.url);var out=Files.newOutputStream(temp)){byte[] bytes=new byte[65536];for(int n;(n=in.read(bytes))!=-1;){active(cancelled);count+=n;if(count>pin.size)throw new IOException("Download exceeds publisher size");digest.update(bytes,0,n);out.write(bytes,0,n);long visible=Math.min(count,Math.max(0,pin.size-1));transferred.accept(visible-reported);reported=visible;}}
-   if(count!=pin.size||!HexFormat.of().formatHex(digest.digest()).equals(pin.sha1))throw new IOException("Publisher checksum mismatch. Retry the download.");
-   active(cancelled);Files.move(temp,path,StandardCopyOption.REPLACE_EXISTING);
-  }finally{Files.deleteIfExists(temp);}
+  long[] reported={0};
+  retry(pin.url,cancelled,address->{
+   try{
+    var digest=MessageDigest.getInstance("SHA-1");long count=0;
+    try(var in=source.open(address);var out=Files.newOutputStream(temp)){
+     byte[] bytes=new byte[65536];
+     for(int n;(n=in.read(bytes))!=-1;){
+      active(cancelled);count+=n;
+      if(count>pin.size)throw new IOException("Download exceeds publisher size");
+      digest.update(bytes,0,n);out.write(bytes,0,n);
+      long visible=Math.min(count,Math.max(0,pin.size-1));
+      if(visible>reported[0]){transferred.accept(visible-reported[0]);reported[0]=visible;}
+     }
+    }
+    if(count<pin.size)throw new EOFException("Incomplete publisher download");
+    if(!HexFormat.of().formatHex(digest.digest()).equals(pin.sha1))throw new IOException("Publisher checksum mismatch. Retry the download.");
+    active(cancelled);Files.move(temp,path,StandardCopyOption.REPLACE_EXISTING);return true;
+   }finally{Files.deleteIfExists(temp);}
+  });
  }
  private static FilePin pin(String path,JsonObject data){return new FilePin(path,data.get("url").getAsString(),data.get("sha1").getAsString(),data.get("size").getAsLong());}
  static boolean allowed(JsonObject lib){
@@ -107,12 +184,20 @@ public final class ProsperoInstall {
  private Receipt install(Version version,int workers,Progress progress,BooleanSupplier cancelled,boolean quick,boolean offline)throws Exception {
   if(!ProsperoVersions.valid(version.id))throw new IOException("Invalid supported-family instance version");
   byte[] metadata=null;
-  if(quick)try{byte[] local=cached(root.resolve("versions/"+version.id+"/metadata.json"));if(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(local)).equals(version.sha1))metadata=local;}catch(IOException|RuntimeException unavailable){active(cancelled);}
-  if(metadata==null){if(offline)throw new IOException("Cached version metadata is unavailable. Connect online to refresh this instance.");metadata=json(version.url,cancelled);}
+  Path metadataPath=relative(root,"versions/"+version.id+"/metadata.json");
+  try{byte[] local=cached(metadataPath);if(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(local)).equals(version.sha1))metadata=local;}catch(IOException|RuntimeException unavailable){active(cancelled);}
+  boolean fetched=metadata==null;
+  if(fetched){if(offline)throw new IOException("Cached version metadata is unavailable. Connect online to refresh this instance.");metadata=json(version.url,cancelled);}
   if(!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(metadata)).equals(version.sha1))throw new IOException("Version metadata checksum mismatch");
   JsonObject meta=object(metadata);if(!version.id.equals(meta.get("id").getAsString()))throw new IOException("Version metadata identity mismatch");
   int javaMajor=meta.getAsJsonObject("javaVersion").get("majorVersion").getAsInt();if((ProsperoVersions.java17(version.id)&&javaMajor!=17)||(ProsperoVersions.release121(version.id)&&javaMajor!=21)||javaMajor<8||javaMajor>100)throw new IOException("Invalid publisher Java requirement");
   if(!"net.minecraft.client.main.Main".equals(meta.get("mainClass").getAsString()))throw new IOException("Unsupported client entry point");
+  if(fetched){
+   active(cancelled);
+   ProsperoDownloads.noLinks(metadataPath);
+   ProsperoDownloads.noLinks(metadataPath.resolveSibling("metadata.json.tmp"));
+   save(metadataPath,new String(metadata,StandardCharsets.UTF_8));
+  }
   Receipt receipt=new Receipt();receipt.javaMajor=javaMajor;if(ProsperoVersions.java17(version.id))receipt.runtimeJavaMajor=17;if(ProsperoVersions.release121(version.id))receipt.runtimeJavaMajor=Runtime.version().feature();receipt.version=version.id;receipt.assetIndex=meta.getAsJsonObject("assetIndex").get("id").getAsString();receipt.window="GLFW";receipt.renderer=(ProsperoVersions.java17(version.id)||ProsperoVersions.release121(version.id)||(ProsperoGraphics.enabled()&&ProsperoGraphics.release261(version.id)))?"ZINK":"VULKAN";
   String client="versions/"+version.id+"/client.jar";receipt.files.add(pin(client,meta.getAsJsonObject("downloads").getAsJsonObject("client")));receipt.classpath.add(client);
   for(var item:meta.getAsJsonArray("libraries")){JsonObject lib=item.getAsJsonObject();String name=lib.get("name").getAsString();if(name.contains(":natives-")||(name.startsWith("io.netty:netty-transport-native-")&&name.split(":").length>3)||!allowed(lib))continue;
@@ -143,12 +228,12 @@ public final class ProsperoInstall {
     progress.update("Checking cached files",++checked,receipt.files.size()*2L);
    }
    obtainAll(pending,workers,progress,cancelled,offline,true,receipt.files.size()*2L-pending.size(),receipt.files.size()*2L,"Verifying and repairing launch files");
-   active(cancelled);save(root.resolve("versions/"+version.id+"/metadata.json"),new String(metadata,StandardCharsets.UTF_8));
+   active(cancelled);
    save(root.resolve("versions/"+version.id+"/receipt.json"),new Gson().toJson(receipt));return receipt;
   }
   long total=receipt.files.stream().mapToLong(FilePin::size).sum();
   obtainAll(receipt.files,workers,progress,cancelled,false,false,0,total,"Preparing Minecraft "+version.id);
-  active(cancelled);save(root.resolve("versions/"+version.id+"/metadata.json"),new String(metadata,StandardCharsets.UTF_8));save(root.resolve("versions/"+version.id+"/receipt.json"),new Gson().toJson(receipt));progress.update("Ready to play",total,total);return receipt;
+  active(cancelled);save(root.resolve("versions/"+version.id+"/receipt.json"),new Gson().toJson(receipt));progress.update("Ready to play",total,total);return receipt;
  }
  private void obtainAll(List<FilePin> files,int workers,Progress progress,BooleanSupplier cancelled,boolean offline,boolean fileUnits,long initial,long total,String phase)throws Exception {
   var completed=new java.util.concurrent.atomic.AtomicLong(initial);long[] lastUpdate={0};
