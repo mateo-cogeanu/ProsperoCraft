@@ -323,7 +323,9 @@ void run(int i){
    {const_cast<char*>("-Xlog:codecache=info,safepoint=debug,jit+compilation=debug:file=/download0/java17-jit-070-%p.log:uptimemillis,tags:filecount=1,filesize=2M"),nullptr},
    // The Java 17 Serial heap may be placed outside the compressed oop window.
    {const_cast<char*>("-XX:-UseCompressedOops"),nullptr},
-   {const_cast<char*>("-Xms64m"),nullptr},{const_cast<char*>("-Xmx1024m"),nullptr},
+   // Spawn generation retained over 600 MiB in a 989 MiB usable heap.
+   // Leave room for promotion without repeatedly compacting the entire heap.
+   {const_cast<char*>("-Xms1024m"),nullptr},{const_cast<char*>("-Xmx2048m"),nullptr},
 #endif
    {const_cast<char*>("-XX:UseAVX=0"),nullptr},{const_cast<char*>("-XX:UseSSE=2"),nullptr},
    {const_cast<char*>("-XX:+UseSerialGC"),nullptr},
