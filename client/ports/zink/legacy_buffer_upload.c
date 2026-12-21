@@ -47,11 +47,17 @@ static void legacy_buffer_data(unsigned int target, ptrdiff_t size, const void *
     // No GPU completion wait and no change to depth or blending.
     if (target == GL_ARRAY_BUFFER) {
         FlushProc flush = atomic_load_explicit(&driver_flush, memory_order_acquire);
-        if (flush && atomic_exchange_explicit(&pending_text,
-                usage == GL_DYNAMIC_DRAW && fullbright_quads(data, size), memory_order_relaxed)) {
+        int text = usage == GL_DYNAMIC_DRAW && fullbright_quads(data, size);
+        if (flush && atomic_exchange_explicit(&pending_text, text, memory_order_relaxed)) {
             flush();
             if (!atomic_flag_test_and_set_explicit(&flush_reported, memory_order_relaxed))
                 client_gpu_stage("Submitted full-bright quad batch before buffer reuse", 1);
+        }
+        // Avoid orphaning and mapping unrelated dynamic geometry each frame.
+        // Flush the preceding glyph draw above even when switching to geometry.
+        if (!text) {
+            upload(target, size, data, usage);
+            return;
         }
     }
 #endif
