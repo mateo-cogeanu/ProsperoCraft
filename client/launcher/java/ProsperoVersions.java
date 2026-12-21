@@ -4,5 +4,5 @@ final class ProsperoVersions {
  static boolean release121(String id){return id!=null&&id.matches("1\\.21(?:\\.\\d{1,2})?");}
  static boolean java17(String id){return id!=null&&id.matches("1[.](18([.][12])?|(19|20)([.][1-4])?)");}
  static boolean valid(String id){return legacy26(id)||release121(id)||java17(id);}
- static boolean catalog(String id,String type,boolean snapshots){return (release121(id)||java17(id)&&("01.000.319".equals(ProsperoBuild.VERSION)||"01.000.320".equals(ProsperoBuild.VERSION)||"01.000.321".equals(ProsperoBuild.VERSION)||"01.000.322".equals(ProsperoBuild.VERSION)||"01.000.323".equals(ProsperoBuild.VERSION)||"01.000.324".equals(ProsperoBuild.VERSION)))?"release".equals(type):legacy26(id)&&("release".equals(type)||snapshots);}
+ static boolean catalog(String id,String type,boolean snapshots){return (release121(id)||java17(id)&&("01.000.319".equals(ProsperoBuild.VERSION)||"01.000.320".equals(ProsperoBuild.VERSION)||"01.000.321".equals(ProsperoBuild.VERSION)||"01.000.322".equals(ProsperoBuild.VERSION)||"01.000.323".equals(ProsperoBuild.VERSION)||"01.000.324".equals(ProsperoBuild.VERSION)||"01.000.325".equals(ProsperoBuild.VERSION)))?"release".equals(type):legacy26(id)&&("release".equals(type)||snapshots);}
 }

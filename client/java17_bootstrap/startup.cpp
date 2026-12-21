@@ -5,6 +5,7 @@
 #include "../ports/zink/submit_policy.hpp"
 #include "../startup/shader_cache_budget.hpp"
 #include <cerrno>
+#include <time.h>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -314,13 +315,13 @@ void run(int i){
    {const_cast<char*>("-XX:ReservedCodeCacheSize=8m"),nullptr},
    {const_cast<char*>("-Xms16m"),nullptr},{const_cast<char*>("-Xmx192m"),nullptr},
 #else
-   // Compile hot terrain loops while keeping the first PS5 JIT trial to C1.
+   // Allow frequently executed render and terrain loops to reach C2.
    {const_cast<char*>("-Xmixed"),nullptr},
    {const_cast<char*>("-XX:+TieredCompilation"),nullptr},
-   {const_cast<char*>("-XX:TieredStopAtLevel=1"),nullptr},
-   {const_cast<char*>("-XX:CICompilerCount=1"),nullptr},
-   {const_cast<char*>("-XX:ReservedCodeCacheSize=48m"),nullptr},
-   {const_cast<char*>("-Xlog:codecache=info,safepoint=debug,jit+compilation=debug:file=/download0/java17-jit-070-%p.log:uptimemillis,tags:filecount=1,filesize=2M"),nullptr},
+   {const_cast<char*>("-XX:TieredStopAtLevel=4"),nullptr},
+   {const_cast<char*>("-XX:CICompilerCount=2"),nullptr},
+   {const_cast<char*>("-XX:ReservedCodeCacheSize=144m"),nullptr},
+   {const_cast<char*>("-Xlog:codecache=info,safepoint=info,jit+compilation=info:file=/download0/java17-jit-070-%p.log:uptimemillis,tags:filecount=1,filesize=2M"),nullptr},
    // The Java 17 Serial heap may be placed outside the compressed oop window.
    {const_cast<char*>("-XX:-UseCompressedOops"),nullptr},
    // Spawn generation retained over 600 MiB in a 989 MiB usable heap.
@@ -438,8 +439,40 @@ extern "C" void client_sdl_diagnostic(const char* message) {
  if (__atomic_fetch_add(&count, 1, __ATOMIC_RELAXED) < 64) stage(message);
 }
 extern "C" void client_input_change(unsigned) {}
-extern "C" int client_input_present_trace(int) { return 0; }
-extern "C" void client_input_present_note(const char*, unsigned, long long) {}
+extern "C" int client_input_present_trace(int queue) {
+#ifdef PROSPERO_JAVA17_WORKER
+ return queue == 1;
+#else
+ return 0;
+#endif
+}
+extern "C" void client_input_present_note(const char* event, unsigned, long long) {
+#ifdef PROSPERO_JAVA17_WORKER
+ // Measure spacing of successful queue submissions, outside the VideoOut lock.
+ if (std::strcmp(event, "queue-return")) return;
+ timespec now{};
+ if (clock_gettime(CLOCK_MONOTONIC, &now)) return;
+ const long long us = now.tv_sec * 1000000LL + now.tv_nsec / 1000;
+ static long long start, last, worst;
+ static unsigned frames, slow, windows;
+ if (windows >= 120) return;
+ if (!last) { start = last = us; return; }
+ const long long gap = us - last;
+ last = us;
+ if (gap > worst) worst = gap;
+ if (gap > 50000) ++slow;
+ ++frames;
+ if (us - start >= 5000000) {
+  char line[160];
+  std::snprintf(line, sizeof(line), "Frame window %u: %u submissions in %lld ms, %u over 50 ms, max %lld us",
+                ++windows, frames, (us - start) / 1000, slow, worst);
+  stage(line);
+  start = us;
+  frames = slow = 0;
+  worst = 0;
+ }
+#endif
+}
 extern "C" const char* prospero_gpu_display_name() { return "PS5 AMD Radeon"; }
 
 #ifdef PROSPERO_JAVA17_WORKER
