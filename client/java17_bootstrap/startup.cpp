@@ -320,7 +320,12 @@ void run(int i){
    {const_cast<char*>("-XX:+TieredCompilation"),nullptr},
    {const_cast<char*>("-XX:TieredStopAtLevel=4"),nullptr},
    {const_cast<char*>("-XX:CICompilerCount=2"),nullptr},
-   {const_cast<char*>("-XX:ReservedCodeCacheSize=144m"),nullptr},
+   // Avoid the optional pre-allocation scheduling graph and constrain
+   // large C2 compilations on the Java 17 native memory budget.
+   {const_cast<char*>("-XX:-OptoRegScheduling"),nullptr},
+   {const_cast<char*>("-XX:MaxNodeLimit=16000"),nullptr},
+   {const_cast<char*>("-XX:NodeLimitFudgeFactor=800"),nullptr},
+   {const_cast<char*>("-XX:ReservedCodeCacheSize=64m"),nullptr},
    {const_cast<char*>("-Xlog:codecache=info,safepoint=info,jit+compilation=info:file=/download0/java17-jit-070-%p.log:uptimemillis,tags:filecount=1,filesize=2M"),nullptr},
    // The Java 17 Serial heap may be placed outside the compressed oop window.
    {const_cast<char*>("-XX:-UseCompressedOops"),nullptr},
