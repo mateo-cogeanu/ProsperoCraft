@@ -6,9 +6,10 @@ import shutil
 import subprocess
 
 
-def install(runtime, app):
+def install(runtime, app, candidate):
     records = {}
-    for group, title in [('331', 'PPSA99883'), ('332', 'PPSA99884')]:
+    titles = ('PPSA99885', 'PPSA99886') if candidate == '321' else ('PPSA99883', 'PPSA99884')
+    for group, title in zip(('331', '332'), titles):
         source = runtime / 'dist' / title
         worker = source / 'eboot.bin'
         if (source / 'sce_module/libc.prx').read_bytes() != (app / 'sce_module/libc.prx').read_bytes():

@@ -356,8 +356,8 @@ def main():
         entry.write_text(f'#define PROSPERO_JAVA17_WORKER "{group}"\n' + entry.read_text())
         # Separate staging identities prevent replacing an existing standalone probe.
         param = probe / 'param.json'
-        identity = '99883' if group == '331' else '99884'
-        param.write_text(param.read_text().replace('99878', identity).replace('01.000.070', '01.000.319'))
+        identity = '99885' if group == '331' else '99886'
+        param.write_text(param.read_text().replace('99878', identity).replace('01.000.070', '01.000.321'))
         extras = work / 'worker-assets'
         extras.mkdir()
         shutil.copyfile(probe / 'log4j2-demo.xml', extras / 'log4j2-demo.xml')
@@ -365,6 +365,9 @@ def main():
     subprocess.run([sys.executable, str(runtime / 'tools/package_java_lts_probe.py'),
         '--major','17','--probe-dir',str(probe),
         '--extra-assets',str(extras),'--management','--imageio','--compiler-tls',
+        *(['--nio-root', '/download0/ProsperoCraft/cache', '--nio-root', '/data/ProsperoCraft/library/cache',
+           '--nio-root', '/download0/ProsperoCraft/instances', '--nio-root', '/data/ProsperoCraft/library/instances']
+          if a.launcher_worker else []),
         '--library',f'lwjgl{group}=' + str(lwjgl),
         '--link-object',str(a.ffi_core.resolve()),'--link-object',str(fault),
         '--link-object',str(iostream),'--link-object',str(filebuf),'--llvm-home',str(a.llvm_home.resolve()),
