@@ -453,7 +453,19 @@ int main(int argc,char** argv){
  if(!worker_key[0]){notify_result("Invalid Java 17 launch request");return restart_launcher();}
  fault_stack_ready=configure_fault_stack();
  sceUserServiceInitialize(nullptr);
+ // LoadExec starts a fresh process. SDL expects the pad service to be
+ // initialized and the launcher's temporary handle released before it opens.
+ int user=-1;
+ const int user_result=sceUserServiceGetInitialUser(&user);
+ const int pad_result=scePadInit();
+ const int initial=user_result>=0&&pad_result>=0?scePadOpen(user,0,0,nullptr):-1;
+ const int released=initial>=0?scePadClose(initial):-1;
  run(0);
+ if(logfile){
+  std::fprintf(logfile,"Java 17 pad startup: userResult=%d init=%d opened=%d close=%d\n",
+               user_result,pad_result,initial>=0,released);
+  std::fflush(logfile);
+ }
  if(status[0]==1)run(1);
  if(status[1]==1)run(2);
  if(status[2]!=1)notify_result("Java 17 could not start Minecraft. Check the game logs.");

@@ -14,6 +14,22 @@ static _Atomic(BufferDataProc) driver_buffer_data;
 #ifdef PS5_PROBE_MAPPED_UPLOAD
 typedef void *(*MapProc)(unsigned int, ptrdiff_t, ptrdiff_t, unsigned int);
 typedef unsigned char (*UnmapProc)(unsigned int);
+typedef void (*FlushProc)(void);
+static _Atomic(FlushProc) driver_flush;
+static atomic_flag flush_reported = ATOMIC_FLAG_INIT;
+static atomic_bool pending_text;
+
+// 1.20 GUI text uses four 28-byte position/color/UV/light vertices per
+// glyph. Check packed light on the first and last vertex to exclude most
+// unrelated draws. Use memcpy because the source need not be aligned.
+static int fullbright_quads(const void *data, ptrdiff_t size)
+{
+    if (!data || size <= 0 || size > 256 * 1024 || size % 112) return 0;
+    unsigned int first, last;
+    memcpy(&first, (const unsigned char *)data + 24, sizeof(first));
+    memcpy(&last, (const unsigned char *)data + size - 4, sizeof(last));
+    return first == 0x00f000f0 && last == first;
+}
 static _Atomic(MapProc) driver_map;
 static _Atomic(UnmapProc) driver_unmap;
 static atomic_flag fallback_reported = ATOMIC_FLAG_INIT;
@@ -26,6 +42,19 @@ static void legacy_buffer_data(unsigned int target, ptrdiff_t size, const void *
     enum { GL_ARRAY_BUFFER = 0x8892, GL_DYNAMIC_DRAW = 0x88e8, MAX_UPLOAD = 256 * 1024 };
     BufferDataProc upload = atomic_load_explicit(&driver_buffer_data, memory_order_acquire);
 
+#ifdef PS5_PROBE_MAPPED_UPLOAD
+    // Submit the previous glyph batch before replacing its vertex store.
+    // No GPU completion wait and no change to depth or blending.
+    if (target == GL_ARRAY_BUFFER) {
+        FlushProc flush = atomic_load_explicit(&driver_flush, memory_order_acquire);
+        if (flush && atomic_exchange_explicit(&pending_text,
+                usage == GL_DYNAMIC_DRAW && fullbright_quads(data, size), memory_order_relaxed)) {
+            flush();
+            if (!atomic_flag_test_and_set_explicit(&flush_reported, memory_order_relaxed))
+                client_gpu_stage("Submitted full-bright quad batch before buffer reuse", 1);
+        }
+    }
+#endif
     // Drop the old store before replacing a small immediate vertex upload.
     // Mesa otherwise reuses same-size storage through its discard path.
     if (target == GL_ARRAY_BUFFER && usage == GL_DYNAMIC_DRAW && data && size > 0 && size <= MAX_UPLOAD) {
@@ -71,6 +100,8 @@ GlProc __wrap_clientgpu_ps5zink_get_proc_address(const char *name)
         client_gpu_stage("Mapped upload unavailable", 0);
         return address;
     }
+    atomic_store_explicit(&driver_flush, (FlushProc)__real_clientgpu_ps5zink_get_proc_address("glFlush"),
+                          memory_order_release);
     atomic_store_explicit(&driver_map, (MapProc)map, memory_order_release);
     atomic_store_explicit(&driver_unmap, (UnmapProc)unmap, memory_order_release);
     client_gpu_stage("Mapped upload resolver installed", 1);

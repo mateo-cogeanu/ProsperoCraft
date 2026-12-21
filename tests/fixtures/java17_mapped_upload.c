@@ -42,7 +42,11 @@ static unsigned char unmap_store(unsigned target) {
     return !fail_unmap;
 }
 
+static int flushes;
+static void flush(void) { assert(!phase); flushes++; }
+
 GlProc __real_clientgpu_ps5zink_get_proc_address(const char *name) {
+    if (!strcmp(name, "glFlush")) return (GlProc)flush;
     if (!strcmp(name, "glMapBufferRange")) return available ? (GlProc)map_store : NULL;
     if (!strcmp(name, "glUnmapBuffer")) return available == 2 ? (GlProc)unmap_store : NULL;
     return (GlProc)driver;
@@ -71,5 +75,16 @@ int main(void) {
     upload(0x8892, sizeof(input), input, 0x88e8);
     upload(0x8892, 112, input, 0x88e4);
     upload(0x8893, 112, input, 0x88e8);
-    assert(maps == 22 && writes == 5 && !phase);
+    assert(maps == 22 && writes == 5 && !phase && flushes == 0);
+    fail_unmap = 0;
+    unsigned int light = 0x00f000f0;
+    memcpy(input + 24, &light, sizeof(light));
+    upload(0x8892, 112, input, 0x88e8);
+    memcpy(input + 108, &light, sizeof(light));
+    upload(0x8892, 112, input, 0x88e8);
+    upload(0x8893, 112, input, 0x88e8);
+    assert(flushes == 0);
+    upload(0x8892, 80, input, 0x88e8);
+    upload(0x8892, 80, input, 0x88e8);
+    assert(flushes == 1);
 }
