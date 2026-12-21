@@ -7,7 +7,9 @@ public class Java17LaunchCheck {
   Path cache=Path.of(args[0]),dir=Path.of(args[1]);
   for(String version:List.of("1.18","1.18.1","1.18.2","1.19","1.19.1","1.19.2","1.19.3","1.19.4","1.20","1.20.1","1.20.2","1.20.3","1.20.4")){
    if(!ProsperoVersions.catalog(version,"release",false)||ProsperoVersions.catalog(version,"snapshot",true)
-      ||!ProsperoLauncher.launchable(version,"vanilla")||ProsperoLauncher.launchable(version,"fabric")
+      ||ProsperoLauncher.launchable(version,"vanilla")!=version.equals("1.20.1")
+      ||ProsperoLauncher.developmentTest(version,"vanilla")||ProsperoLauncher.experimental(version,"vanilla")
+      ||ProsperoLauncher.launchable(version,"fabric")||ProsperoLauncher.launchable(version,"forge")
       ||ProsperoLauncher.launchable(version,"neoforge"))throw new AssertionError(version);
    var meta=JsonParser.parseString(Files.readString(cache.resolve(version+".json"))).getAsJsonObject();
    var r=new ProsperoInstall.Receipt();
