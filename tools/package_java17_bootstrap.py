@@ -356,8 +356,8 @@ def main():
         entry.write_text(f'#define PROSPERO_JAVA17_WORKER "{group}"\n' + entry.read_text())
         # Separate staging identities prevent replacing an existing standalone probe.
         param = probe / 'param.json'
-        identity = '99895' if group == '331' else '99896'
-        param.write_text(param.read_text().replace('99878', identity).replace('01.000.070', '01.000.326'))
+        identity = '99897' if group == '331' else '99898'
+        param.write_text(param.read_text().replace('99878', identity).replace('01.000.070', '01.000.327'))
         extras = work / 'worker-assets'
         extras.mkdir()
         shutil.copyfile(probe / 'log4j2-demo.xml', extras / 'log4j2-demo.xml')
