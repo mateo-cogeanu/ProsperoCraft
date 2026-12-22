@@ -327,10 +327,10 @@ void run(int i){
    {const_cast<char*>("-XX:NodeLimitFudgeFactor=800"),nullptr},
    {const_cast<char*>("-XX:ReservedCodeCacheSize=64m"),nullptr},
    {const_cast<char*>("-Xlog:codecache=info,safepoint=info,jit+compilation=info:file=/download0/java17-jit-070-%p.log:uptimemillis,tags:filecount=1,filesize=2M"),nullptr},
-   // The Java 17 Serial heap may be placed outside the compressed oop window.
+   // The Java 17 direct heap may be placed outside the compressed oop window.
    {const_cast<char*>("-XX:-UseCompressedOops"),nullptr},
 #ifdef PROSPERO_JAVA17_EARLY_HEAP
-   // The direct Serial reservation already backs the maximum heap. The 3.3.1
+   // The direct reservation already backs the maximum heap. The 3.3.1
    // worker sees heavy promotion during first-world load on 1.18. Keep both
    // generations at full capacity and allow more short-lived survivors.
    {const_cast<char*>("-Xms2048m"),nullptr},
@@ -342,7 +342,13 @@ void run(int i){
    {const_cast<char*>("-Xmx2048m"),nullptr},
 #endif
    {const_cast<char*>("-XX:UseAVX=0"),nullptr},{const_cast<char*>("-XX:UseSSE=2"),nullptr},
+#if defined(PROSPERO_JAVA17_WORKER) && !defined(JNI_VERSION_21)
+   // Keep the launcher trial separate from standalone runtime probes.
+   {const_cast<char*>("-XX:+UseParallelGC"),nullptr},
+   {const_cast<char*>("-XX:ParallelGCThreads=4"),nullptr},
+#else
    {const_cast<char*>("-XX:+UseSerialGC"),nullptr},
+#endif
 #ifdef JNI_VERSION_21
    {const_cast<char*>("-XX:ActiveProcessorCount=2"),nullptr},
 #else
