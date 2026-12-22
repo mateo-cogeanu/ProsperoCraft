@@ -251,6 +251,21 @@ void exit_vm(int n) {
 void abort_vm(){stage("VM abort hook");}
 void finish(int i,int rc,const char*text){status[i]=rc? -1:1;std::snprintf(details[i],sizeof(details[i]),"%s / code %d",text,rc);if(logfile){std::fprintf(logfile,"CHECK %d result %d: %s\n",i,rc,text);std::fflush(logfile);}}
 void run(int i){
+ static unsigned char bytes[65536];
+ static size_t entry_size=0;
+ auto read_entry_class=[](){
+  entry_size=0;
+  FILE* input=std::fopen("/app0/assets/java" LTS_MAJOR "/classes/HelloLts.class","rb");
+  if(!input){stage("Entry class open failed");return false;}
+  const size_t count=std::fread(bytes,1,sizeof(bytes),input);
+  const bool complete=!std::ferror(input)&&std::feof(input);
+  std::fclose(input);
+  if(!complete||count<10||std::memcmp(bytes,"\xca\xfe\xba\xbe",4)!=0){
+   stage("Entry class incomplete or invalid");return false;
+  }
+  entry_size=count;
+  return true;
+ };
  if(i==0){
   if(initialized){finish(i,-1710,"Already initialized; relaunch to repeat");return;}
   logfile=std::fopen("/download0/mc120-java" LTS_MAJOR "-bootstrap.log","a");
@@ -309,6 +324,12 @@ void run(int i){
   FILE*f=std::fopen("/app0/assets/java" LTS_MAJOR "/lib/modules","rb");unsigned char magic[4]{};
   size_t n=f?std::fread(magic,1,4,f):0;if(f)std::fclose(f);
   if(n!=4||magic[0]!=0xda||magic[1]!=0xda||magic[2]!=0xfe||magic[3]!=0xca){finish(i,-1714,"Packaged Java " LTS_MAJOR " image preflight failed");return;}
+#ifdef PROSPERO_JAVA17_WORKER
+  // Stage the entry class while app0 reads are known to work. LoadExec
+  // workers run the checks sequentially on the same thread.
+  if(!read_entry_class()){finish(i,-1717,"Entry class preflight failed");return;}
+  stage("Java 17 worker entry class buffered before VM creation");
+#endif
   JavaVMOption options[]={
 #ifdef JNI_VERSION_21
    {const_cast<char*>("-Xint"),nullptr},
@@ -391,9 +412,10 @@ void run(int i){
  }
  if(!vm||!env){finish(i,-1716,"Create the VM first");return;}
  if(i==2){
-  static unsigned char bytes[65536];FILE*f=std::fopen("/app0/assets/java" LTS_MAJOR "/classes/HelloLts.class","rb");
-  size_t n=f?std::fread(bytes,1,sizeof(bytes),f):0;bool bad=!f||std::ferror(f)||!std::feof(f);if(f)std::fclose(f);
-  if(bad){finish(i,-1717,"Probe class read failed");return;}
+#ifndef PROSPERO_JAVA17_WORKER
+  if(!read_entry_class()){finish(i,-1717,"Probe class read failed");return;}
+#endif
+  const size_t n=entry_size;
   stage("Installing row3 fault scope and entering JNI consumer checks");
   int handlers=ps5shaderc_fault_begin();
   if(handlers!=4){ps5shaderc_fault_end();finish(i,-1723,"Incomplete row3 fault recorder");return;}
