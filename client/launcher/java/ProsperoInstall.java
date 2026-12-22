@@ -250,6 +250,8 @@ public final class ProsperoInstall {
  Receipt receipt(String version)throws Exception {if(!ProsperoVersions.valid(version))throw new IOException("Invalid version");Receipt r=new Gson().fromJson(new String(cached(root.resolve("versions/"+version+"/receipt.json")),StandardCharsets.UTF_8),Receipt.class);if(r==null||!version.equals(r.version))throw new IOException("Launch cache needs refresh");return r;}
  void verify(Receipt receipt)throws Exception {
   if(receipt==null||receipt.classpath==null||receipt.classpath.isEmpty()||receipt.classpath.size()>512||receipt.files==null||receipt.files.size()>100000||receipt.assetIndex==null||!receipt.assetIndex.matches("[A-Za-z0-9_.-]{1,100}"))throw new IOException("Install this instance first");
+  if(ProsperoVersions.java17(receipt.version)&&ProsperoJava17.needsLibraryRefresh(receipt))
+   throw new IOException("Java 17 libraries need refresh");
   for(String entry:receipt.classpath){FilePin pin=receipt.files.stream().filter(f->f.path.equals(entry)).findFirst().orElseThrow(()->new IOException("Unverified class path"));Path path=relative(root,entry);ProsperoDownloads.noLinks(path);if(!Files.isRegularFile(path)||Files.size(path)!=pin.size||!hash(path).equals(pin.sha1))throw new IOException("Instance files need repair. Select Repair download.");}
   String indexPath="assets/indexes/"+receipt.assetIndex+".json";FilePin index=receipt.files.stream().filter(f->f.path.equals(indexPath)).findFirst().orElseThrow(()->new IOException("Missing asset index pin"));Path path=relative(root,indexPath);ProsperoDownloads.noLinks(path);
   if(!Files.isRegularFile(path)||Files.size(path)!=index.size||!hash(path).equals(index.sha1))throw new IOException("Asset index needs repair download");

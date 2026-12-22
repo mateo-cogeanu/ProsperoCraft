@@ -41,6 +41,11 @@ public class Java17ReceiveCheck {
     ClassLoader previous=self.getContextClassLoader();
     self.setContextClassLoader(loader);
     try{
+     // Force the logging path that runs after argument parsing on the console.
+     Class.forName("org.apache.logging.log4j.core.LoggerContext",true,loader);
+     Object logger=loader.loadClass("org.slf4j.LoggerFactory").getMethod("getLogger",String.class).invoke(null,"launch-test");
+     if(!logger.getClass().getName().equals("org.apache.logging.slf4j.Log4jLogger"))
+      throw new AssertionError("Missing logging provider for "+v);
      main.getMethod("main",String[].class).invoke(null,(Object)new String[0]);
      throw new AssertionError("Unexpected launch");
     }catch(java.lang.reflect.InvocationTargetException x){

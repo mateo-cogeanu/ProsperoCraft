@@ -19,6 +19,11 @@ def main():
     launcher, worker = assets / 'java25', assets / 'java17'
     java17 = java_home(args.java17_home, required_major=17) / 'bin'
     java25 = java_home(args.java25_home, required_major=25) / 'bin'
+    # Match the packaged image so desktop-only modules cannot mask linkage failures.
+    image = subprocess.check_output([java17 / 'jimage', 'list', worker / 'lib/modules'], text=True)
+    modules = ','.join(line.split()[1] for line in image.splitlines() if line.startswith('Module: '))
+    if not modules:
+        raise ValueError('Missing Java 17 module inventory')
     fixtures = ROOT / 'tests/fixtures'
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -29,7 +34,8 @@ def main():
         ]:
             cp = ':'.join(map(str, [work, *libraries]))
             subprocess.run([jdk / 'javac', '-cp', cp, '-d', work, fixtures / (name + '.java')], check=True)
-            subprocess.run([jdk / 'java', '-cp', cp, name, *options], cwd=work, check=True)
+            limits = ['--limit-modules', modules] if jdk == java17 else []
+            subprocess.run([jdk / 'java', *limits, '-cp', cp, name, *options], cwd=work, check=True)
         (work / 'Resolve261.java').write_text(RESOLVE_JAVA)
         subprocess.run([java17 / 'javac', work / 'Resolve261.java'], check=True)
         for group, versions in [('331', ['1.18', '1.18.1', '1.18.2', '1.19', '1.19.1', '1.19.2',

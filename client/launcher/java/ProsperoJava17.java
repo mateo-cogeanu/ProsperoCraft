@@ -8,10 +8,35 @@ import javax.crypto.spec.*;
 
 /** Transfer the verified Vanilla launch across LoadExec without persisting plaintext credentials. */
 final class ProsperoJava17 {
- // Minecraft 1.18.x uses 3.2.2. Pair all seven modules with our 3.3.1 native
- // port using the publisher's 1.19 pins. Use the 1.18.2 logging set consistently.
+ // The PS5 Java 17 image omits java.naming. Log4j 2.17.0 resolves
+ // javax.naming.Context even with JNDI disabled. Gson 2.8.8 also needs
+ // java.sql.Time. Use the 1.20.1 logging set and Gson for these releases.
+ private static boolean legacyLibraries(String version){
+  return switch(version){
+   case "1.18","1.18.1","1.18.2","1.19","1.19.1","1.19.2" -> true;
+   default -> false;
+  };
+ }
+ static boolean needsLibraryRefresh(ProsperoInstall.Receipt r){
+  return legacyLibraries(r.version)&&r.classpath.stream().anyMatch(path->
+    path.startsWith("libraries/com/google/code/gson/gson/2.8.")||
+    path.startsWith("libraries/org/apache/logging/log4j/log4j-core/2.17.0/")||
+    path.startsWith("libraries/org/apache/logging/log4j/log4j-slf4j18-impl/"));
+ }
  static ProsperoInstall.FilePin override(String version,String name)throws IOException{
-  if(!version.startsWith("1.18")||!(name.startsWith("org.lwjgl:")||name.startsWith("org.apache.logging.log4j:")))return null;
+  if(legacyLibraries(version)){
+   var pin=switch(name.substring(0,name.lastIndexOf(':'))){
+    case "com.google.code.gson:gson" -> pin("com/google/code/gson/gson/2.10/gson-2.10.jar","dd9b193aef96e973d5a11ab13cd17430c2e4306b",286235);
+    case "org.apache.logging.log4j:log4j-api" -> pin("org/apache/logging/log4j/log4j-api/2.19.0/log4j-api-2.19.0.jar","ea1b37f38c327596b216542bc636cfdc0b8036fa",317566);
+    case "org.apache.logging.log4j:log4j-core" -> pin("org/apache/logging/log4j/log4j-core/2.19.0/log4j-core-2.19.0.jar","3b6eeb4de4c49c0fe38a4ee27188ff5fee44d0bb",1864386);
+    case "org.apache.logging.log4j:log4j-slf4j18-impl" -> pin("org/apache/logging/log4j/log4j-slf4j2-impl/2.19.0/log4j-slf4j2-impl-2.19.0.jar","5c04bfdd63ce9dceb2e284b81e96b6a70010ee10",27721);
+    case "org.slf4j:slf4j-api" -> pin("org/slf4j/slf4j-api/2.0.1/slf4j-api-2.0.1.jar","f48d81adce2abf5ad3cfe463df517952749e03bc",61388);
+    default -> null;
+   };
+   if(pin!=null)return pin;
+  }
+  // Pair the 1.18.x modules with our 3.3.1 native port using the 1.19 pins.
+  if(!version.startsWith("1.18")||!name.startsWith("org.lwjgl:"))return null;
   return switch(name.split(":")[1]){
    case "lwjgl" -> pin("org/lwjgl/lwjgl/3.3.1/lwjgl-3.3.1.jar","ae58664f88e18a9bb2c77b063833ca7aaec484cb",724243);
    case "lwjgl-jemalloc" -> pin("org/lwjgl/lwjgl-jemalloc/3.3.1/lwjgl-jemalloc-3.3.1.jar","a817bcf213db49f710603677457567c37d53e103",36601);
@@ -20,9 +45,6 @@ final class ProsperoJava17 {
    case "lwjgl-glfw" -> pin("org/lwjgl/lwjgl-glfw/3.3.1/lwjgl-glfw-3.3.1.jar","cbac1b8d30cb4795149c1ef540f912671a8616d0",128801);
    case "lwjgl-stb" -> pin("org/lwjgl/lwjgl-stb/3.3.1/lwjgl-stb-3.3.1.jar","b119297cf8ed01f247abe8685857f8e7fcf5980f",112380);
    case "lwjgl-tinyfd" -> pin("org/lwjgl/lwjgl-tinyfd/3.3.1/lwjgl-tinyfd-3.3.1.jar","0ff1914111ef2e3e0110ef2dabc8d8cdaad82347",6767);
-   case "log4j-slf4j18-impl" -> pin("org/apache/logging/log4j/log4j-slf4j18-impl/2.17.0/log4j-slf4j18-impl-2.17.0.jar","bd7f6c0b9224dd214afb4e684957e2349b529a8d",21244);
-   case "log4j-api" -> pin("org/apache/logging/log4j/log4j-api/2.17.0/log4j-api-2.17.0.jar","bbd791e9c8c9421e45337c4fe0a10851c086e36c",301776);
-   case "log4j-core" -> pin("org/apache/logging/log4j/log4j-core/2.17.0/log4j-core-2.17.0.jar","fe6e7a32c1228884b9691a744f953a55d0dd8ead",1789339);
    default -> throw new IOException("Unknown 1.18 library");
   };
  }
