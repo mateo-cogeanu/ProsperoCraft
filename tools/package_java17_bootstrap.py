@@ -353,11 +353,12 @@ def main():
             (work / header).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / 'client' / header, work / header)
         entry = probe / 'startup.cpp'
-        entry.write_text(f'#define PROSPERO_JAVA17_WORKER "{group}"\n' + entry.read_text())
+        heap_policy = '#define PROSPERO_JAVA17_EARLY_HEAP 1\n' if group == '331' else ''
+        entry.write_text(heap_policy + f'#define PROSPERO_JAVA17_WORKER "{group}"\n' + entry.read_text())
         # Separate staging identities prevent replacing an existing standalone probe.
         param = probe / 'param.json'
-        identity = '99905' if group == '331' else '99906'
-        param.write_text(param.read_text().replace('99878', identity).replace('01.000.070', '01.000.334'))
+        identity = '99907' if group == '331' else '99908'
+        param.write_text(param.read_text().replace('99878', identity).replace('01.000.070', '01.000.335'))
         extras = work / 'worker-assets'
         extras.mkdir()
         shutil.copyfile(probe / 'log4j2-demo.xml', extras / 'log4j2-demo.xml')
