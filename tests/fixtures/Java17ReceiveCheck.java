@@ -7,6 +7,13 @@ public class Java17ReceiveCheck {
   method.setAccessible(true);
   var option=HelloLts.class.getDeclaredMethod("option",String.class);
   option.setAccessible(true);
+  var mount=HelloLts.class.getDeclaredMethod("mountClient",URL.class);
+  var resources=HelloLts.class.getDeclaredMethod("checkResources",ClassLoader.class,FileSystem.class);
+  var log=HelloLts.class.getDeclaredField("log");
+  mount.setAccessible(true);
+  resources.setAccessible(true);
+  log.setAccessible(true);
+  log.set(null,new java.io.PrintWriter(System.out,true));
   for(String v:new String[]{"1.18","1.18.1","1.18.2","1.19","1.19.1","1.19.2","1.19.3","1.19.4","1.20","1.20.1","1.20.2","1.20.3","1.20.4"}){
    Path file=Path.of(args[0],v);
    String key=Files.readString(Path.of(args[0],v+".test-key"));
@@ -22,7 +29,12 @@ public class Java17ReceiveCheck {
    Path cache=Path.of(args[1]);
    urls[0]=Path.of(args[2], "lwjgl"+key.substring(0,3)+".jar").toUri().toURL();
    urls[1]=cache.resolve(v+"-client.jar").toUri().toURL();
-   try(var loader=new java.net.URLClassLoader(urls,ClassLoader.getPlatformClassLoader())){
+   try(var loader=new java.net.URLClassLoader(urls,ClassLoader.getPlatformClassLoader());
+       var fs=(FileSystem)mount.invoke(null,urls[1])){
+    resources.invoke(null,loader,fs);
+    String expected=key.startsWith("331-")?"3.3.1 build 7":"3.3.2+13";
+    if(!expected.equals(loader.loadClass("org.lwjgl.Version").getMethod("getVersion").invoke(null)))
+     throw new AssertionError("Wrong LWJGL version for "+v);
     Class.forName("prosperocraft.lwjgl"+key.substring(0,3)+".Bootstrap",false,loader);
     var main=Class.forName("net.minecraft.client.main.Main",false,loader);
     Thread self=Thread.currentThread();
