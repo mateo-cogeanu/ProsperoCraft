@@ -83,14 +83,27 @@ struct Canvas {
   };
   int focus=std::clamp(num(9)-num(14),0,std::max(0,count-1));if(grid.focus()!=focus||e.page_changed)grid.set_focus(focus,reduced||e.page_changed);grid.set_active(std::strcmp(fields[28].data(),"TOP")!=0);grid.update(reduced?1:dt);hui::ui::Canvas c{surface->list,surface->fonts,surface->renderer.glass_texture(),e.clock};grid.draw(c);
  }
- void confirm(const char* name,int row,const char* sodium_body){auto& e=*effects;auto& dialog=e.dialog;dialog.style.theme=theme();dialog.style.reduced_motion=reduced;dialog.style.width=1450;dialog.style.title_size=48;dialog.style.body_size=28;dialog.style.padding=60;dialog.style.centered=false;dialog.style.enter_scale=0.94f;dialog.style.enter_rise=34;dialog.style.frost=0.72f;dialog.style.button_height=76;
+ void confirm(const char* name,int row,const char* sodium_body,float progress){auto& e=*effects;auto& dialog=e.dialog;dialog.style.theme=theme();dialog.style.reduced_motion=reduced;dialog.style.width=1450;dialog.style.title_size=48;dialog.style.body_size=28;dialog.style.padding=60;dialog.style.centered=false;dialog.style.enter_scale=0.94f;dialog.style.enter_rise=34;dialog.style.frost=0.72f;dialog.style.button_height=84;
   if(e.page_changed||!dialog.is_open()){hui::ui::DialogContent content;
    if(sodium_body){
     content.title="Downgrade Sodium for Vitrail?";
     content.body=sodium_body;
-    content.buttons={{"CANCEL",hui::ui::ButtonKind::secondary,false},{"DOWNGRADE & INSTALL",hui::ui::ButtonKind::secondary,true}};
-   }else{content.title="Delete "+std::string(name)+"?";content.body="Permanently delete this instance, all of its worlds and its settings? This cannot be undone. Shared downloads are kept.";content.buttons={{"NO",hui::ui::ButtonKind::secondary,false},{"YES, DELETE",hui::ui::ButtonKind::secondary,true}};}content.default_button=0;dialog.open(std::move(content),e.feedback);}
+    content.buttons={{"CANCEL",hui::ui::ButtonKind::secondary,false},{progress>=0?"HOLD X TO DOWNGRADE & INSTALL":"DOWNGRADE & INSTALL",hui::ui::ButtonKind::secondary,true}};
+   }else{content.title="Delete "+std::string(name)+"?";content.body="Permanently delete this instance, all of its worlds and its settings? This cannot be undone. Shared downloads are kept.";content.buttons={{"NO",hui::ui::ButtonKind::secondary,false},{progress>=0?"HOLD X TO DELETE":"YES, DELETE",hui::ui::ButtonKind::secondary,true}};}content.default_button=0;dialog.open(std::move(content),e.feedback);}
   dialog.set_focus(row);dialog.update(reduced?1:dt);hui::ui::Canvas c{surface->list,surface->fonts,surface->renderer.glass_texture(),e.clock};dialog.draw(c);
+  // The dialog is linked from the baseline toolkit. Use the same panel and
+  // two equal button widths as pointer hit testing, without changing its ABI.
+  if(progress>=0){
+   const auto panel=dialog.panel_rect(c);
+   const float right=panel.x+panel.w-dialog.style.padding;
+   const float width=(panel.w-2*dialog.style.padding-dialog.style.button_gap)*0.5f;
+   const float left=right-width+24.0f,y=panel.y+panel.h-dialog.style.padding-14.0f;
+   const float track=width-48.0f,fill=track*std::clamp(progress,0.0f,1.0f);
+   const float opacity=reduced?1.0f:std::clamp((e.age-0.18f)*10.0f,0.0f,1.0f);
+   const auto fg=hui::ui::Painter::on(dialog.style.theme.danger);
+   surface->list.rounded_rect({left,y,track,6.0f},3.0f,fg.with_alpha(0.25f*opacity));
+   if(fill>0)surface->list.rounded_rect({left,y,fill,6.0f},std::min(3.0f,fill*0.5f),fg.with_alpha(opacity));
+  }
  }
  void instance_icon(int x,int y,int size,int kind){unsigned index=kind>=0&&unsigned(kind)<icon_textures.size()?unsigned(kind):0;surface->list.image(icon_textures[index],{float(x),float(y),float(size),float(size)},{0,0,1,1},themed(0xffffff),0);}
  void logo(int x,int y,int size){surface->list.image(surface->logo,{float(x),float(y),float(size),float(size)},{0,0,1,1},themed(0xffffff),0);}
