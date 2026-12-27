@@ -83,8 +83,13 @@ struct Canvas {
   };
   int focus=std::clamp(num(9)-num(14),0,std::max(0,count-1));if(grid.focus()!=focus||e.page_changed)grid.set_focus(focus,reduced||e.page_changed);grid.set_active(std::strcmp(fields[28].data(),"TOP")!=0);grid.update(reduced?1:dt);hui::ui::Canvas c{surface->list,surface->fonts,surface->renderer.glass_texture(),e.clock};grid.draw(c);
  }
- void confirm(const char* name,int row){auto& e=*effects;auto& dialog=e.dialog;dialog.style.theme=theme();dialog.style.reduced_motion=reduced;dialog.style.width=1450;dialog.style.title_size=48;dialog.style.body_size=28;dialog.style.padding=60;dialog.style.centered=false;dialog.style.enter_scale=0.94f;dialog.style.enter_rise=34;dialog.style.frost=0.72f;dialog.style.button_height=76;
-  if(e.page_changed||!dialog.is_open()){hui::ui::DialogContent content;content.title="Delete "+std::string(name)+"?";content.body="Permanently delete this instance, all of its worlds and its settings? This cannot be undone. Shared downloads are kept.";content.buttons={{"NO",hui::ui::ButtonKind::secondary,false},{"YES, DELETE",hui::ui::ButtonKind::secondary,true}};content.default_button=0;dialog.open(std::move(content),e.feedback);}
+ void confirm(const char* name,int row,const char* sodium_body){auto& e=*effects;auto& dialog=e.dialog;dialog.style.theme=theme();dialog.style.reduced_motion=reduced;dialog.style.width=1450;dialog.style.title_size=48;dialog.style.body_size=28;dialog.style.padding=60;dialog.style.centered=false;dialog.style.enter_scale=0.94f;dialog.style.enter_rise=34;dialog.style.frost=0.72f;dialog.style.button_height=76;
+  if(e.page_changed||!dialog.is_open()){hui::ui::DialogContent content;
+   if(sodium_body){
+    content.title="Downgrade Sodium for Vitrail?";
+    content.body=sodium_body;
+    content.buttons={{"CANCEL",hui::ui::ButtonKind::secondary,false},{"DOWNGRADE & INSTALL",hui::ui::ButtonKind::secondary,true}};
+   }else{content.title="Delete "+std::string(name)+"?";content.body="Permanently delete this instance, all of its worlds and its settings? This cannot be undone. Shared downloads are kept.";content.buttons={{"NO",hui::ui::ButtonKind::secondary,false},{"YES, DELETE",hui::ui::ButtonKind::secondary,true}};}content.default_button=0;dialog.open(std::move(content),e.feedback);}
   dialog.set_focus(row);dialog.update(reduced?1:dt);hui::ui::Canvas c{surface->list,surface->fonts,surface->renderer.glass_texture(),e.clock};dialog.draw(c);
  }
  void instance_icon(int x,int y,int size,int kind){unsigned index=kind>=0&&unsigned(kind)<icon_textures.size()?unsigned(kind):0;surface->list.image(icon_textures[index],{float(x),float(y),float(size),float(size)},{0,0,1,1},themed(0xffffff),0);}

@@ -182,7 +182,7 @@ inline Focus focus{};inline std::uint64_t transition_start=0,last_draw_time=0,co
 inline constexpr std::uint64_t hold_ms=900;inline std::uint64_t hold_start=0;inline int hold_page=-1,hold_row=-1;
 inline const char* hold_label(int page,int row,const Fields& f){
  if(page==16&&std::strcmp(f[83].data(),"RUNNING")==0)return "Keep holding X to save and stop the server";
- if(page==9&&row==1)return "Keep holding X to delete this instance";
+ if(page==9&&row==1)return !std::strcmp(f[103].data(),"SODIUM")?"Keep holding X to downgrade Sodium":"Keep holding X to delete this instance";
  if(page==18&&row==1&&!std::strcmp(f[82].data(),"CONFIRM"))return "Keep holding X to clean unused downloads";
  if(page==14&&row==1)return "Keep holding X to uninstall";
  return nullptr;
@@ -634,12 +634,13 @@ inline void compose_content(Canvas& c) noexcept {
  }else if(page==10){
   if(number(93)==1||number(93)==2)icon_selector(c);else scrolling_list(c,true);
  }else if(page==9){
+  const bool sodium=!std::strcmp(fields[103].data(),"SODIUM");
 #ifdef PROSPERO_TOOLKIT
-  c.confirm(fields[16].data(),row);
+  c.confirm(fields[16].data(),row,sodium?fields[85].data():nullptr);
 #else
-  label(c,70,185+slide,"Delete this instance?",64);c.rounded(70,330+slide,1770,548,28,ink(0x10221c));
-  title(c,116,390+slide,fields[16].data(),48,1600);wrap(c,118,490+slide,"Permanently delete this instance, including every world and its settings? This cannot be undone. Shared downloads are kept.",1560,3);
-  action(c,116,710+slide,780,"NO",row==0,true);action(c,970,710+slide,780,"YES, DELETE",row==1,std::strcmp(fields[64].data(),"BUSY")!=0);
+  label(c,70,185+slide,sodium?"Downgrade Sodium?":"Delete this instance?",64);c.rounded(70,330+slide,1770,548,28,ink(0x10221c));
+  title(c,116,390+slide,fields[16].data(),48,1600);wrap(c,118,490+slide,sodium?fields[85].data():"Permanently delete this instance, including every world and its settings? This cannot be undone. Shared downloads are kept.",1560,3);
+  action(c,116,710+slide,780,sodium?"CANCEL":"NO",row==0,true);action(c,970,710+slide,780,sodium?"DOWNGRADE & INSTALL":"YES, DELETE",row==1,std::strcmp(fields[64].data(),"BUSY")!=0);
 #endif
  }else if(page==8||page==11){
   const bool essentials=page==11;int section=essentials?0:number(74);

@@ -27,7 +27,7 @@ final class ProsperoModrinth {
  void installDefaults(Path game,String version,String loader,ProsperoDependencies.Versions checker,ProsperoInstall.Progress progress,BooleanSupplier cancel)throws Exception{
   List<Selection> defaults=defaultMods(loader);
   if(defaults.isEmpty()||installed(game).controlifyRemoved||hasControlify(game,true))return;
-  installSelected(game,version,loader,progress,cancel,f->{},checker,defaults,Map.of(),false);
+  installSelected(game,version,loader,progress,cancel,f->{},checker,defaults,Map.of(),false,null);
  }
  boolean hasControlify(Path game)throws Exception {return hasControlify(game,false);}
  private boolean hasControlify(Path game,boolean includeDisabled)throws Exception {
@@ -256,7 +256,16 @@ final class ProsperoModrinth {
   Map<String,Path> paths=new LinkedHashMap<>();for(Local local:local(game,Kind.MOD)){if(local.disabled)continue;Path path=game.resolve("mods").resolve(local.filename);if(!replaced.contains(path))paths.put(local.filename,path);}
   for(File f:plan.values())if(f.kind==Kind.MOD)paths.put(f.filename,stage.resolve(f.pin.hash()+".bin"));return List.copyOf(paths.values());
  }
- private Map<Path,File> replacements(Path game,Installed receipt,Map<String,File> plan,Path stage,ProsperoDependencies.Versions checker)throws Exception {
+ // One queue attempt only. Re-resolve and re-check both artifacts after the dialog.
+ record SodiumChange(Path game,File installed,File replacement,String from){}
+ static final class ConfirmSodium extends IOException {
+  final SodiumChange change;
+  ConfirmSodium(SodiumChange change){
+   super("Vitrail requires Sodium 0.9.2. Automatic downgrades are not allowed.");
+   this.change=change;
+  }
+ }
+ private Map<Path,File> replacements(Path game,Installed receipt,Map<String,File> plan,Path stage,ProsperoDependencies.Versions checker,boolean vitrailRequested,SodiumChange approved)throws Exception {
   Map<Path,File> replaced=new LinkedHashMap<>();
   for(File next:plan.values())for(File old:receipt.files)if(old.kind==next.kind&&old.project.equals(next.project)&&!old.version.equals(next.version)){
    Path path=game.resolve(old.kind.folder).resolve(old.filename);ProsperoDownloads.noLinks(path);
@@ -264,7 +273,17 @@ final class ProsperoModrinth {
    if(next.kind!=Kind.MOD||checker==null)throw new IOException("Another version is already installed. Keep it or remove it before adding a new version.");
    if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||!ProsperoDownloads.hash(path,old.pin.algorithm()).equals(old.pin.hash()))throw new IOException("Installed mod was modified: "+old.filename+". Keep it or uninstall it before updating.");
    var before=ProsperoDependencies.rootModule(path);var after=ProsperoDependencies.rootModule(stage.resolve(next.pin.hash()+".bin"));
-   if(!before.id().equals(after.id())||checker.compare(after.version(),before.version())<=0)throw new IOException("Required mod version would not upgrade "+old.filename+". Automatic downgrades are not allowed.");
+   boolean same=before.id().equals(after.id());
+   int order=same?checker.compare(after.version(),before.version()):0;
+   if(!same||order<=0){
+    File vitrail=plan.get("MOD:oSIKhgz3");
+    if(!vitrailRequested||vitrail==null||!vitrail.version.equals("Q3nKuPKJ")
+       ||!next.project.equals("AANobbMI")||!next.version.equals("bAZQdGpg")
+       ||!after.id().equals("sodium")||order>=0)
+     throw new IOException("Required mod version would not upgrade "+old.filename+". Automatic downgrades are not allowed.");
+    var change=new SodiumChange(game,old,next,before.version());
+    if(!change.equals(approved))throw new ConfirmSodium(change);
+   }
    if(replaced.put(path,next)!=null)throw new IOException("Duplicate installed mod update target");
   }
   return replaced;
@@ -315,16 +334,16 @@ final class ProsperoModrinth {
   if(offline)throw new IOException("Required mod dependencies are missing. Connect online to repair this instance.");
   var roots=new ArrayList<Selection>();var pins=new HashMap<String,String>();
   for(File f:installed(game).files)if(f.kind==Kind.MOD&&Files.isRegularFile(game.resolve("mods").resolve(f.filename))){roots.add(new Selection(f.project,f.filename,Kind.MOD));pins.put(f.project,f.version);}
-  installSelected(game,version,loader,progress,cancel,f->{},checker,roots,pins,false);
+  installSelected(game,version,loader,progress,cancel,f->{},checker,roots,pins,false,null);
  }
  void downloadAll(Path game,String gameVersion,String loader,ProsperoInstall.Progress progress,BooleanSupplier cancel)throws Exception {downloadAll(game,gameVersion,loader,progress,cancel,f->{});}
- void downloadAll(Path game,String gameVersion,String loader,ProsperoInstall.Progress progress,BooleanSupplier cancel,java.util.function.Consumer<File> current)throws Exception {downloadQueued(game,gameVersion,loader,progress,cancel,current,null);}
- void downloadAll(Path game,String gameVersion,String loader,ProsperoInstall.Progress progress,BooleanSupplier cancel,java.util.function.Consumer<File> current,ProsperoDependencies.Versions versions)throws Exception {downloadQueued(game,gameVersion,loader,progress,cancel,current,versions);}
+ void downloadAll(Path game,String gameVersion,String loader,ProsperoInstall.Progress progress,BooleanSupplier cancel,java.util.function.Consumer<File> current)throws Exception {downloadQueued(game,gameVersion,loader,progress,cancel,current,null,null);}
+ void downloadAll(Path game,String gameVersion,String loader,ProsperoInstall.Progress progress,BooleanSupplier cancel,java.util.function.Consumer<File> current,ProsperoDependencies.Versions versions)throws Exception {downloadQueued(game,gameVersion,loader,progress,cancel,current,versions,null);}
  record DownloadFailure(String project,String title,Kind kind,String error){}
  static final class ContentDownloadFailure extends IOException {
   final String key;ContentDownloadFailure(File file,IOException cause){super(file.filename+": "+cause.getMessage(),cause);key=file.kind+":"+file.project;}
  }
- private void downloadQueued(Path game,String gameVersion,String loader,ProsperoInstall.Progress progress,BooleanSupplier cancel,java.util.function.Consumer<File> current,ProsperoDependencies.Versions checker)throws Exception {
+ void downloadQueued(Path game,String gameVersion,String loader,ProsperoInstall.Progress progress,BooleanSupplier cancel,java.util.function.Consumer<File> current,ProsperoDependencies.Versions checker,SodiumChange approved)throws Exception {
   var selected=queue(game);if(selected.isEmpty())throw new IOException("Select something for the queue first");
   List<List<Selection>> groups=new ArrayList<>();List<Set<String>> keys=new ArrayList<>();Map<Selection,Set<String>> requiredByRoot=new HashMap<>();
   for(Selection root:selected){
@@ -339,7 +358,8 @@ final class ProsperoModrinth {
    var group=new ArrayList<>(original);
    while(!group.isEmpty()){
     ProsperoInstall.active(cancel);
-    try{installSelected(game,gameVersion,loader,progress,cancel,current,checker,group,Map.of(),false);}
+    try{installSelected(game,gameVersion,loader,progress,cancel,current,checker,group,Map.of(),false,approved);}
+    catch(ConfirmSodium prompt){throw prompt;}
     catch(Exception failure){
      ProsperoInstall.active(cancel);String error=failure.getMessage();if(error==null)error="Download could not finish";
      var blocked=new ArrayList<Selection>();
@@ -359,7 +379,7 @@ final class ProsperoModrinth {
    throw new IOException(message.toString());
   }
  }
- private void installSelected(Path game,String gameVersion,String loader,ProsperoInstall.Progress progress,BooleanSupplier cancel,java.util.function.Consumer<File> current,ProsperoDependencies.Versions checker,List<Selection> selected,Map<String,String> pins,boolean clearQueue)throws Exception {
+ private void installSelected(Path game,String gameVersion,String loader,ProsperoInstall.Progress progress,BooleanSupplier cancel,java.util.function.Consumer<File> current,ProsperoDependencies.Versions checker,List<Selection> selected,Map<String,String> pins,boolean clearQueue,SodiumChange approved)throws Exception {
   if(clearQueue&&selected.isEmpty())throw new IOException("Select something for the queue first");
   if(!loader.equals("fabric")&&selected.stream().anyMatch(s->s.kind==Kind.MOD))throw new IOException("Mods require a Fabric instance");
   LinkedHashMap<String,File> plan=new LinkedHashMap<>();ArrayList<JsonObject> versions=new ArrayList<>();
@@ -371,7 +391,9 @@ final class ProsperoModrinth {
    checkDisabledPlan(game,plan);
    total=plan.values().stream().mapToLong(f->f.pin.size()).sum();done=0;
    for(File f:plan.values()){ProsperoInstall.active(cancel);current.accept(f);progress.update("Downloading "+f.filename,done,total);try{download.obtain(f.pin,stage.resolve(f.pin.hash()+".bin"),cancel);}catch(IOException failure){ProsperoInstall.active(cancel);throw new ContentDownloadFailure(f,failure);}done+=f.pin.size();progress.update("Downloading "+f.filename,done,total);}
-   replaced=replacements(game,receipt,plan,stage,checker);
+   boolean vitrailRequested="26.3".equals(gameVersion)&&"fabric".equals(loader)
+     &&selected.stream().anyMatch(s->s.kind==Kind.MOD&&s.project.equals("oSIKhgz3"));
+   replaced=replacements(game,receipt,plan,stage,checker,vitrailRequested,approved);
    if(!loader.equals("fabric"))break;
    Set<String> disabled=disabledIds(game);
    for(File file:plan.values())if(file.kind==Kind.MOD&&!Collections.disjoint(disabled,ProsperoDependencies.providedIds(stage.resolve(file.pin.hash()+".bin"))))

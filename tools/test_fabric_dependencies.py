@@ -196,9 +196,19 @@ public class DependencyCheck {
    client.downloadAll(sodiumOnly,"26.3","fabric",(m,d,t)->{},()->false,f->{},versions);
    check(Files.isRegularFile(sodiumOnly.resolve("mods/sodium-094.jar")),"Sodium-only selection was pinned");
    client.toggle(sodiumOnly,new ProsperoModrinth.Selection("oSIKhgz3","Vitrail",ProsperoModrinth.Kind.MOD));
+   ProsperoModrinth.SodiumChange change;
    try{client.downloadAll(sodiumOnly,"26.3","fabric",(m,d,t)->{},()->false,f->{},versions);throw new AssertionError("automatic downgrade allowed");}
-   catch(IOException expected){check(expected.getMessage().contains("Automatic downgrades"),"wrong downgrade error");}
-   check(Files.isRegularFile(sodiumOnly.resolve("mods/sodium-094.jar"))&&!Files.exists(sodiumOnly.resolve("mods/vitrail-013.jar")),"downgrade modified installed mods");
+   catch(ProsperoModrinth.ConfirmSodium prompt){change=prompt.change;}
+   check(change.from().startsWith("0.9.4")&&change.replacement().version().equals("bAZQdGpg"),"prompt versions");
+   check(client.queue(sodiumOnly).size()==1&&Files.isRegularFile(sodiumOnly.resolve("mods/sodium-094.jar"))&&!Files.exists(sodiumOnly.resolve("mods/vitrail-013.jar")),"prompt modified queue or installed mods");
+   var stale=new ProsperoModrinth.SodiumChange(game,change.installed(),change.replacement(),change.from());
+   try{client.downloadQueued(sodiumOnly,"26.3","fabric",(m,d,t)->{},()->false,f->{},versions,stale);throw new AssertionError("approval transferred between instances");}
+   catch(ProsperoModrinth.ConfirmSodium prompt){check(prompt.change.equals(change),"unexpected new request");}
+   client.downloadQueued(sodiumOnly,"26.3","fabric",(m,d,t)->{},()->false,f->{},versions,change);
+   check(client.queue(sodiumOnly).isEmpty()&&!Files.exists(sodiumOnly.resolve("mods/sodium-094.jar"))
+    &&Files.isRegularFile(sodiumOnly.resolve("mods/sodium-092.jar"))&&Files.isRegularFile(sodiumOnly.resolve("mods/vitrail-013.jar"))
+    &&client.installed(sodiumOnly).files.stream().anyMatch(f->f.version().equals("bAZQdGpg")),"approved Sodium downgrade failed");
+   System.out.println("PASS Vitrail confirmation, queue retention, cross-instance refusal and approved Sodium replacement");
    version("sodium","oldSodium","sodium-old.jar",jar("sodium","0.9.2","{}",null),"[]");
    version("unused","unusedVersion","unused.jar",jar("unused","1.0","{}",null),"[]");
    version("sodium","newSodium","sodium-new.jar",jar("sodium","0.9.3-beta.1","{}",null),"[{\"project_id\":\"unused\",\"version_id\":\"unusedVersion\",\"dependency_type\":\"required\"}]");
