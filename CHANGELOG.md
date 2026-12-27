@@ -1,5 +1,29 @@
 # Changelog
 
+## 01.000.339 · Experimental Vanilla versions and Vitrail installation, 2026-12-27
+
+### 12 more Vanilla versions
+
+- You can now play Vanilla Minecraft 1.18 through 1.20.4 on PS5. The 12 newly enabled versions are marked **Experimental**. Vanilla 1.20.1 remains supported.
+- These Java 17 versions are Vanilla only for now. Back up your worlds and use a separate instance when trying an older version.
+
+### Vitrail and Sodium
+
+- On Fabric 26.3, installing Vitrail 0.13.0-beta now offers to switch a newer launcher-managed Sodium installation to the compatible 0.9.2 release.
+- Hold X to approve the change for that instance. Cancel to keep your current Sodium version and leave Vitrail queued.
+
+### Launcher improvements and bug fixes
+
+- Hold-to-confirm buttons now show a progress bar for mod changes, instance deletion, storage cleanup and server shutdown.
+- Fixed startup dependency issues on older versions and a crash when opening Singleplayer on 1.18.
+- Updated Java 17 memory management and enabled Parallel GC.
+
+### Installation
+
+Download **PPSA99874.zip** and install the complete extracted **PPSA99874** folder. The other attachments are for verification and development.
+
+[Build and PS5 validation](docs/validation/client339-hold-progress.md)
+
 ## 01.000.330 · Vanilla 1.20.1 and world imports, 2026-12-21
 
 ### Vanilla 1.20.1

@@ -20,6 +20,7 @@ ProsperoCraft handles Minecraft installation, accounts, input and game integrati
 | **26.4 snapshots 1–6** | Available behind **Settings → Show Snapshots**. Use separate test worlds. | Selectable when matching loader and mod versions exist; not validated. |
 | **1.21 through 1.21.11** | Supported. | Supported. |
 | **1.20.1** | Supported on Java 17. | Coming soon. |
+| **1.18–1.20 and 1.20.2–1.20.4** | Experimental on Java 17. | Coming soon. |
 | **Other versions** | May download, but Play stays blocked. | NeoForge is not available yet. |
 
 Compatible displays can run at up to 120 Hz, with a 60 Hz fallback. This is not a constant 120 FPS guarantee. [High-refresh details](docs/client-high-refresh-097.md).
@@ -72,6 +73,7 @@ Open **Instance Settings → Mods, Shaders or Resource Packs** to browse Modrint
 
 You can also upload files from a phone or computer: open **Instance Settings → Browser uploads**, then scan the QR code or open the address and enter the pairing code. Drag and drop works, with progress for each file.
 
+- **Vitrail on Fabric 26.3** can switch launcher-managed Sodium to 0.9.2 with your approval when installing Vitrail 0.13.0-beta. Cancel to keep your current version.
 - **Shaders:** Vulkan instances use Vitrail; OpenGL-only Iris is refused. Shader rendering is confirmed on PS5, but pack compatibility and performance vary. [Why Iris needs OpenGL](docs/client-iris-vulkan-110.md).
 - **Resource packs:** downloads are verified, but a successful download doesn't prove a pack renders correctly on every version.
 - **Not available:** NeoForge and `.mrpack` imports. Fabric support doesn't mean every desktop mod works on PS5.
@@ -98,7 +100,7 @@ If Play says **Coming soon**, check the version and loader against the table abo
 ![ProsperoCraft roadmap](assets/roadmap/prosperocraft-roadmap.png)
 
 - **Third-party accounts:** Ely.by first, alongside Microsoft, for compatible community servers and skins. [Ely.by documentation](https://docs.ely.by/en/minecraft-auth.html)
-- **Minecraft 1.20.x:** Expand Vanilla support beyond 1.20.1. [Compatibility plan](docs/client-1.20-plan.md)
+- **Minecraft 1.20.x:** Continue Vanilla testing and work toward mod loader support. [Compatibility plan](docs/client-1.20-plan.md)
 - **Forge and NeoForge.** [NeoForge research](docs/client-neoforge-plan.md)
 
 See the [changelog](CHANGELOG.md) for every release and its validation.
