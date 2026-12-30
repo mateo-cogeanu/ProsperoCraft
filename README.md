@@ -65,6 +65,8 @@ In the launcher: **L1/R1** switch tabs, **L2/R2** turn pages, the **D-pad or lef
 
 Change these in **Settings → Input & Controller Keybinds**. [Input guide](docs/client-fabric-input-105.md).
 
+Under **Settings → Controller keybinds**, choose a menu keyboard shortcut and map single and double clicks on each touchpad half for built-in SDL controls. In installed content, cycle through List, Grid and Icon views. L1/R1 and L2/R2 jump through content and search results.
+
 New Fabric instances install **Controlify** once during setup; ProsperoCraft hands the controller over when a mod takes it. Physical keyboard and mouse work in game with a US layout. The controller microphone works with Simple Voice Chat; use the controller's mute button or PS5 system mute.
 
 ## Mods, shaders and resource packs

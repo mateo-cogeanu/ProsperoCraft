@@ -1,5 +1,26 @@
 # Changelog
 
+## 01.000.341 · Controller shortcuts, Icon view and server restart, 2026-12-30
+
+### Browse more mods and packs
+
+- See up to 16 installed mods, shaders or resource packs at once in Icon view. Select an icon to see its name.
+- Use L1/R1 or L2/R2 to jump through installed content and Modrinth results. Use the right stick to scroll one row at a time. L1/R1 still switch tabs on the main launcher.
+
+### DualSense shortcuts
+
+- Choose from seven shortcuts for the in-game keyboard under **Settings → Controller keybinds**.
+- Assign separate actions to single and double clicks on each half of the touchpad. Leave double-click unassigned for immediate single clicks.
+- These options apply to the built-in SDL controls. Controlify keeps its own bindings.
+
+### Server hosting beta
+
+- After **Save and stop** finishes, choose **Restart server** in the paired browser. Pair again with the new code shown on your PS5. The same server and world will load.
+
+### Installation
+
+Download **PPSA99874.zip** and install the complete extracted **PPSA99874** folder. The other attachments are for verification and development.
+
 ## 01.000.339 · Experimental Vanilla versions and Vitrail installation, 2026-12-27
 
 ### 12 more Vanilla versions
