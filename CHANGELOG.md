@@ -1,5 +1,16 @@
 # Changelog
 
+## 01.000.344 · Minecraft 26.4 and launcher improvements, 2026-12-30
+
+### Minecraft 26.4 and 26.4.1
+
+- Create Vanilla instances for both versions.
+- Fabric is also available for both versions and is marked **Experimental**.
+
+### Launcher improvements
+
+A big thank you to Tom (@Shadow1363) for letting us bring his MCVR navigation, controls and icon improvements to ProsperoCraft. The launcher keeps the familiar ProsperoCraft themes.
+
 ## 01.000.341 · Controller shortcuts, Icon view and server restart, 2026-12-30
 
 ### Browse more mods and packs

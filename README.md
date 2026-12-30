@@ -14,6 +14,7 @@ ProsperoCraft handles Minecraft installation, accounts, input and game integrati
 
 | Minecraft version | Vanilla | Fabric |
 | --- | --- | --- |
+| **26.4 and 26.4.1** | Supported. | Experimental. |
 | **26.3** | Supported, including game audio and server joining. | Supported. Mods need individual compatibility checks. |
 | **26.2** | Supported. A newer launch crash was reported and needs a console retest. | Supported. A [missing TinyFD binding](docs/validation/client262-crash-report-2026-11-05.json) was repaired; console retest pending. |
 | **26.1 / 26.1.1 / 26.1.2** | Supported. | Supported with matching loader, mod and shader versions. |
