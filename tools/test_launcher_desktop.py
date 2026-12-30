@@ -15,6 +15,30 @@ public class DesktopCheck {
   ok(ProsperoLauncher.supported("26.2","fabric"));ok(!ProsperoLauncher.developmentTest("26.2","fabric"));ok(!ProsperoChannel.fabric262Test());ok(!ProsperoLauncher.supported("26.1","fabric"));
   var root=Files.createDirectories(Path.of(args[0])).toRealPath();var lib=new ProsperoLibrary(root);lib.settings().showIntro=false;lib.save();var item=lib.add("Preserved","26.2",1,"fabric");lib.ready(item,true);String saved=Files.readString(root.resolve("library.json"));
   var m=new ProsperoLauncher(new ProsperoAuth(),root,url->{throw new AssertionError("No network");});
+  var icons=new ProsperoLauncher(new ProsperoAuth(),root,url->{throw new AssertionError("No network");});
+  set(icons,"page",12);set(icons,"detail",item);set(icons,"contentInstalled",true);
+  set(icons,"contentKind",ProsperoModrinth.Kind.MOD);
+  var locals=new ArrayList<ProsperoModrinth.Local>();
+  var hits=new ArrayList<ProsperoModrinth.Hit>();
+  for(int n=0;n<34;n++){
+   locals.add(new ProsperoModrinth.Local("Item "+n,n+".jar","id"+n,ProsperoModrinth.Kind.MOD));
+   hits.add(new ProsperoModrinth.Hit("id"+n,"Item "+n,"",0));
+  }
+  set(icons,"allInstalled",locals);
+  ok(icons.tick(click(12,3,2))[123].equals("GRID"));
+  var dense=icons.tick(click(12,3,2));
+  ok(dense[123].equals("ICONS")&&dense[93].equals("16")&&dense[47].equals("[I] Item 15"));
+  ok(icons.tick(0x800)[84].equals("16"));
+  ok(icons.tick(0x400)[84].equals("0"));
+  ok(icons.tick(0x200)[84].equals("16"));
+  ok(icons.tick(0x100)[84].equals("0"));
+  var dialog=icons.tick(click(12,3,35));
+  ok(dialog[11].equals("14")&&dialog[85].equals("15.jar"));
+  icons.tick(0x2000);
+  ok(icons.tick(click(12,3,2))[123].equals("LIST"));
+  set(icons,"contentInstalled",false);set(icons,"contentHits",hits);set(icons,"row",4);
+  ok(icons.tick(0x800)[84].equals("8"));
+  ok(icons.tick(0x400)[84].equals("0"));
   var manyRoot=root.resolve("many");var manyLib=new ProsperoLibrary(manyRoot);manyLib.settings().showIntro=false;manyLib.save();for(int i=0;i<17;i++)manyLib.add("Card"+i,"26.2",1,"vanilla");
   var grid=new ProsperoLauncher(new ProsperoAuth(),manyRoot,url->{throw new AssertionError("No network");});
   for(int first:new int[]{0,8})for(int col=0;col<4;col++){set(grid,"page",0);set(grid,"selected",first+col);set(grid,"top",false);String[] down=grid.tick(0x40);ok(Integer.parseInt(down[9])==first+4+col);ok(Integer.parseInt(down[14])==first);grid.tick(0x40);ok(Integer.parseInt(grid.tick(0)[9])==first+4+col);grid.tick(0x10);ok(Integer.parseInt(grid.tick(0)[9])==first+col);}
@@ -104,6 +128,11 @@ int main(){
   int x=70+i%4*440+280,y=352+i/4*184+128;
   assert(desktop_hit(12,x,y,0,12,0,false,true,false,false,false,0,true,true,false,true,true).target==20+i);
   assert(desktop_hit(12,x,y,0,12,0,false,false,false,false,false,0,true,true,false,true,false).target==4+i);
+ }
+ for(int i=0;i<16;++i){
+  int x=80+i%8*220,y=352+i/8*276;
+  assert(content_hit(x,y+100,16,true,false,true,false,true).target==4+i);
+  assert(content_hit(x,y+230,16,true,false,true,false,true).target==20+i);
  }
  assert(content_hit(1300,290,0,false,true,false,true).target==16);
  assert(desktop_hit(5,800,550,0,0,0,false,false,false,false,false,0,true,true,true).target==3);

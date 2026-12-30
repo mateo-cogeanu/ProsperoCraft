@@ -3,7 +3,7 @@ import java.util.*;
 
 /** Controller model. Native UI is independent; downloads and authentication use workers. */
 public final class ProsperoLauncher {
- static final int FIELD_COUNT=131;
+ static final int FIELD_COUNT=135;
  private static final int SETTINGS_CONTROLS=6,SETTINGS_ROWS=11,SETTINGS_VISIBLE=6;
  private int settingsFirst;
  private boolean physicalEditing=false,desktopDispatch=false;
@@ -83,7 +83,7 @@ public final class ProsperoLauncher {
   if(current.hosted!=null||!current.serverBoot.isEmpty())return new String[0];
   return current.arguments(null,null);
  }
- static boolean serverBeta(){return "01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION)||"01.000.315".equals(ProsperoBuild.VERSION)||"01.000.316".equals(ProsperoBuild.VERSION)||"01.000.317".equals(ProsperoBuild.VERSION)||("01.000.319".equals(ProsperoBuild.VERSION)||"01.000.320".equals(ProsperoBuild.VERSION)||"01.000.321".equals(ProsperoBuild.VERSION)||"01.000.322".equals(ProsperoBuild.VERSION)||"01.000.323".equals(ProsperoBuild.VERSION)||"01.000.324".equals(ProsperoBuild.VERSION)||"01.000.325".equals(ProsperoBuild.VERSION)||"01.000.326".equals(ProsperoBuild.VERSION)||"01.000.327".equals(ProsperoBuild.VERSION)||"01.000.328".equals(ProsperoBuild.VERSION)||"01.000.329".equals(ProsperoBuild.VERSION)||"01.000.330".equals(ProsperoBuild.VERSION)||"01.000.331".equals(ProsperoBuild.VERSION)||"01.000.332".equals(ProsperoBuild.VERSION)||"01.000.333".equals(ProsperoBuild.VERSION)||"01.000.334".equals(ProsperoBuild.VERSION)||"01.000.335".equals(ProsperoBuild.VERSION)||"01.000.336".equals(ProsperoBuild.VERSION)||"01.000.337".equals(ProsperoBuild.VERSION)||"01.000.338".equals(ProsperoBuild.VERSION)||"01.000.339".equals(ProsperoBuild.VERSION)||"01.000.340".equals(ProsperoBuild.VERSION));}
+ static boolean serverBeta(){return "01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION)||"01.000.315".equals(ProsperoBuild.VERSION)||"01.000.316".equals(ProsperoBuild.VERSION)||"01.000.317".equals(ProsperoBuild.VERSION)||("01.000.319".equals(ProsperoBuild.VERSION)||"01.000.320".equals(ProsperoBuild.VERSION)||"01.000.321".equals(ProsperoBuild.VERSION)||"01.000.322".equals(ProsperoBuild.VERSION)||"01.000.323".equals(ProsperoBuild.VERSION)||"01.000.324".equals(ProsperoBuild.VERSION)||"01.000.325".equals(ProsperoBuild.VERSION)||"01.000.326".equals(ProsperoBuild.VERSION)||"01.000.327".equals(ProsperoBuild.VERSION)||"01.000.328".equals(ProsperoBuild.VERSION)||"01.000.329".equals(ProsperoBuild.VERSION)||"01.000.330".equals(ProsperoBuild.VERSION)||"01.000.331".equals(ProsperoBuild.VERSION)||"01.000.332".equals(ProsperoBuild.VERSION)||"01.000.333".equals(ProsperoBuild.VERSION)||"01.000.334".equals(ProsperoBuild.VERSION)||"01.000.335".equals(ProsperoBuild.VERSION)||"01.000.336".equals(ProsperoBuild.VERSION)||"01.000.337".equals(ProsperoBuild.VERSION)||"01.000.338".equals(ProsperoBuild.VERSION)||"01.000.339".equals(ProsperoBuild.VERSION)||"01.000.340".equals(ProsperoBuild.VERSION)||"01.000.341".equals(ProsperoBuild.VERSION));}
  private boolean serverTabVisible(){return serverBeta()&&(library.settings().serverBeta||hosted!=null||"01.000.303".equals(ProsperoBuild.VERSION));}
  static String selectedInstanceId(){return current.detail.id;}
  private ProsperoFailure.Report lastFailure;
@@ -307,20 +307,21 @@ public final class ProsperoLauncher {
    case 0->"Restore default controller bindings";
    case 1->"Menu keyboard  :  "+ProsperoInput.KEYBOARD.get(settings.inputExtras[0]);
    case 2,3->(index==2?"Left":"Right")+" touchpad click  :  "+ProsperoInput.label(settings.inputExtras[index-1]);
-   default->ProsperoInput.ACTIONS[index+4]+"  :  "+ProsperoInput.label(settings.controllerKeys[index+4]);
+   case 4,5->(index==4?"Left":"Right")+" touchpad double-click  :  "+ProsperoInput.label(settings.inputExtras[index-1]);
+   default->ProsperoInput.ACTIONS[index+2]+"  :  "+ProsperoInput.label(settings.controllerKeys[index+2]);
   };
  }
  private void editBinding()throws Exception{
   var settings=library.settings();
   if(row==0){
    var keys=settings.controllerKeys;var extra=settings.inputExtras;
-   settings.controllerKeys=ProsperoInput.DEFAULT.clone();settings.inputExtras=new int[3];
+   settings.controllerKeys=ProsperoInput.DEFAULT.clone();settings.inputExtras=new int[5];
    try{library.save();}catch(Exception failed){settings.controllerKeys=keys;settings.inputExtras=extra;throw failed;}
    message="Default controller bindings restored.";
   }else if(row==1)dropdown(13,settings.inputExtras[0]);
   else{
-   bindingIndex=row<4?row-1:row+4;
-   int key=(row<4?settings.inputExtras:settings.controllerKeys)[bindingIndex];
+   bindingIndex=row<6?row-1:row+2;
+   int key=(row<6?settings.inputExtras:settings.controllerKeys)[bindingIndex];
    dropdown(7,Math.max(0,ProsperoInput.CODES.indexOf(key)));
   }
  }
@@ -354,7 +355,7 @@ public final class ProsperoLauncher {
       !"01.000.298".equals(ProsperoBuild.VERSION) && !"01.000.299".equals(ProsperoBuild.VERSION) &&
       !"01.000.300".equals(ProsperoBuild.VERSION) && !"01.000.301".equals(ProsperoBuild.VERSION) &&
       !"01.000.302".equals(ProsperoBuild.VERSION) && !"01.000.303".equals(ProsperoBuild.VERSION) &&
-      !"01.000.304".equals(ProsperoBuild.VERSION)&&!"01.000.305".equals(ProsperoBuild.VERSION)&&!"01.000.306".equals(ProsperoBuild.VERSION)&&!"01.000.307".equals(ProsperoBuild.VERSION)&&!"01.000.308".equals(ProsperoBuild.VERSION)&&!"01.000.309".equals(ProsperoBuild.VERSION)&&!"01.000.310".equals(ProsperoBuild.VERSION)&&!"01.000.311".equals(ProsperoBuild.VERSION)&&!"01.000.312".equals(ProsperoBuild.VERSION)&&!"01.000.313".equals(ProsperoBuild.VERSION)&&!"01.000.314".equals(ProsperoBuild.VERSION)&&!"01.000.315".equals(ProsperoBuild.VERSION)&&!"01.000.316".equals(ProsperoBuild.VERSION)&&!"01.000.317".equals(ProsperoBuild.VERSION)&&!("01.000.319".equals(ProsperoBuild.VERSION)||"01.000.320".equals(ProsperoBuild.VERSION)||"01.000.321".equals(ProsperoBuild.VERSION)||"01.000.322".equals(ProsperoBuild.VERSION)||"01.000.323".equals(ProsperoBuild.VERSION)||"01.000.324".equals(ProsperoBuild.VERSION)||"01.000.325".equals(ProsperoBuild.VERSION)||"01.000.326".equals(ProsperoBuild.VERSION)||"01.000.327".equals(ProsperoBuild.VERSION)||"01.000.328".equals(ProsperoBuild.VERSION)||"01.000.329".equals(ProsperoBuild.VERSION)||"01.000.330".equals(ProsperoBuild.VERSION)||"01.000.331".equals(ProsperoBuild.VERSION)||"01.000.332".equals(ProsperoBuild.VERSION)||"01.000.333".equals(ProsperoBuild.VERSION)||"01.000.334".equals(ProsperoBuild.VERSION)||"01.000.335".equals(ProsperoBuild.VERSION)||"01.000.336".equals(ProsperoBuild.VERSION)||"01.000.337".equals(ProsperoBuild.VERSION)||"01.000.338".equals(ProsperoBuild.VERSION)||"01.000.339".equals(ProsperoBuild.VERSION)||"01.000.340".equals(ProsperoBuild.VERSION))) return false;
+      !"01.000.304".equals(ProsperoBuild.VERSION)&&!"01.000.305".equals(ProsperoBuild.VERSION)&&!"01.000.306".equals(ProsperoBuild.VERSION)&&!"01.000.307".equals(ProsperoBuild.VERSION)&&!"01.000.308".equals(ProsperoBuild.VERSION)&&!"01.000.309".equals(ProsperoBuild.VERSION)&&!"01.000.310".equals(ProsperoBuild.VERSION)&&!"01.000.311".equals(ProsperoBuild.VERSION)&&!"01.000.312".equals(ProsperoBuild.VERSION)&&!"01.000.313".equals(ProsperoBuild.VERSION)&&!"01.000.314".equals(ProsperoBuild.VERSION)&&!"01.000.315".equals(ProsperoBuild.VERSION)&&!"01.000.316".equals(ProsperoBuild.VERSION)&&!"01.000.317".equals(ProsperoBuild.VERSION)&&!("01.000.319".equals(ProsperoBuild.VERSION)||"01.000.320".equals(ProsperoBuild.VERSION)||"01.000.321".equals(ProsperoBuild.VERSION)||"01.000.322".equals(ProsperoBuild.VERSION)||"01.000.323".equals(ProsperoBuild.VERSION)||"01.000.324".equals(ProsperoBuild.VERSION)||"01.000.325".equals(ProsperoBuild.VERSION)||"01.000.326".equals(ProsperoBuild.VERSION)||"01.000.327".equals(ProsperoBuild.VERSION)||"01.000.328".equals(ProsperoBuild.VERSION)||"01.000.329".equals(ProsperoBuild.VERSION)||"01.000.330".equals(ProsperoBuild.VERSION)||"01.000.331".equals(ProsperoBuild.VERSION)||"01.000.332".equals(ProsperoBuild.VERSION)||"01.000.333".equals(ProsperoBuild.VERSION)||"01.000.334".equals(ProsperoBuild.VERSION)||"01.000.335".equals(ProsperoBuild.VERSION)||"01.000.336".equals(ProsperoBuild.VERSION)||"01.000.337".equals(ProsperoBuild.VERSION)||"01.000.338".equals(ProsperoBuild.VERSION)||"01.000.339".equals(ProsperoBuild.VERSION)||"01.000.340".equals(ProsperoBuild.VERSION)||"01.000.341".equals(ProsperoBuild.VERSION))) return false;
   return selectedLegacy121();
  }
  static boolean selectedLegacy121(){
@@ -366,7 +367,7 @@ public final class ProsperoLauncher {
   return ("01.000.282".equals(ProsperoBuild.VERSION)||"01.000.283".equals(ProsperoBuild.VERSION)
       ||"01.000.284".equals(ProsperoBuild.VERSION)||"01.000.285".equals(ProsperoBuild.VERSION)
         ||"01.000.286".equals(ProsperoBuild.VERSION)||"01.000.287".equals(ProsperoBuild.VERSION)||"01.000.288".equals(ProsperoBuild.VERSION)
-        ||"01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION)||"01.000.315".equals(ProsperoBuild.VERSION)||"01.000.316".equals(ProsperoBuild.VERSION)||"01.000.317".equals(ProsperoBuild.VERSION)||("01.000.319".equals(ProsperoBuild.VERSION)||"01.000.320".equals(ProsperoBuild.VERSION)||"01.000.321".equals(ProsperoBuild.VERSION)||"01.000.322".equals(ProsperoBuild.VERSION)||"01.000.323".equals(ProsperoBuild.VERSION)||"01.000.324".equals(ProsperoBuild.VERSION)||"01.000.325".equals(ProsperoBuild.VERSION)||"01.000.326".equals(ProsperoBuild.VERSION)||"01.000.327".equals(ProsperoBuild.VERSION)||"01.000.328".equals(ProsperoBuild.VERSION)||"01.000.329".equals(ProsperoBuild.VERSION)||"01.000.330".equals(ProsperoBuild.VERSION)||"01.000.331".equals(ProsperoBuild.VERSION)||"01.000.332".equals(ProsperoBuild.VERSION)||"01.000.333".equals(ProsperoBuild.VERSION)||"01.000.334".equals(ProsperoBuild.VERSION)||"01.000.335".equals(ProsperoBuild.VERSION)||"01.000.336".equals(ProsperoBuild.VERSION)||"01.000.337".equals(ProsperoBuild.VERSION)||"01.000.338".equals(ProsperoBuild.VERSION)||"01.000.339".equals(ProsperoBuild.VERSION)||"01.000.340".equals(ProsperoBuild.VERSION)))
+        ||"01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION)||"01.000.315".equals(ProsperoBuild.VERSION)||"01.000.316".equals(ProsperoBuild.VERSION)||"01.000.317".equals(ProsperoBuild.VERSION)||("01.000.319".equals(ProsperoBuild.VERSION)||"01.000.320".equals(ProsperoBuild.VERSION)||"01.000.321".equals(ProsperoBuild.VERSION)||"01.000.322".equals(ProsperoBuild.VERSION)||"01.000.323".equals(ProsperoBuild.VERSION)||"01.000.324".equals(ProsperoBuild.VERSION)||"01.000.325".equals(ProsperoBuild.VERSION)||"01.000.326".equals(ProsperoBuild.VERSION)||"01.000.327".equals(ProsperoBuild.VERSION)||"01.000.328".equals(ProsperoBuild.VERSION)||"01.000.329".equals(ProsperoBuild.VERSION)||"01.000.330".equals(ProsperoBuild.VERSION)||"01.000.331".equals(ProsperoBuild.VERSION)||"01.000.332".equals(ProsperoBuild.VERSION)||"01.000.333".equals(ProsperoBuild.VERSION)||"01.000.334".equals(ProsperoBuild.VERSION)||"01.000.335".equals(ProsperoBuild.VERSION)||"01.000.336".equals(ProsperoBuild.VERSION)||"01.000.337".equals(ProsperoBuild.VERSION)||"01.000.338".equals(ProsperoBuild.VERSION)||"01.000.339".equals(ProsperoBuild.VERSION)||"01.000.340".equals(ProsperoBuild.VERSION)||"01.000.341".equals(ProsperoBuild.VERSION)))
       &&"26.3".equals(current.detail.version)&&"fabric".equals(current.detail.loader);
  }
  static boolean observeFabric263Stalls(){
@@ -815,7 +816,7 @@ public final class ProsperoLauncher {
  private void dropdown(int kind,int choice){dropdownKind=kind;dropdownChoice=choice;dropdownReturn=page;dropdownRow=row;listReturnFirst=listFirst;page=10;row=choice;listFirst=Math.max(0,choice-7);top=false;}
  private void choose()throws Exception {if(dropdownKind==9){int choice=row;page=dropdownReturn;row=dropdownRow;listFirst=listReturnFirst;if(choice==0)refreshCache();else install(false);return;}switch(dropdownKind){case SERVER_SETTING_PICKER->{var setting=SERVER_SETTING_ROWS[dropdownRow];saveServerSetting(setting,setting.options.get(row));}case 11->{draftServerVersion=ProsperoDedicatedServer.RELEASES.get(row).version();row=dropdownRow;listFirst=listReturnFirst;beginServerName("Vanilla "+draftServerVersion);return;}case 0->{versionChoice=row;selectVanilla17();if(!customName)draftName=defaultName(versions.get(row).id());}case 1->draftIcon=row;case 2->library.icon(detail,row);case 3->{library.settings().resolution=row;library.save();}case 4->{library.settings().workers=row+1;library.save();}case 5->{library.settings().background=row+1;library.save();}case 8->{int before=library.settings().theme;library.settings().theme=row;try{library.save();}catch(Exception failed){library.settings().theme=before;throw failed;}}case 7,13->{
   int index=dropdownKind==13?0:bindingIndex;
-  int[] keys=index<3?library.settings().inputExtras:library.settings().controllerKeys;
+  int[] keys=index<5?library.settings().inputExtras:library.settings().controllerKeys;
   int before=keys[index];keys[index]=dropdownKind==13?row:ProsperoInput.CODES.get(row);
   try{library.save();}catch(Exception failed){keys[index]=before;throw failed;}
  }case 6->{if(row==2||draftJava17()&&row!=0)throw new java.io.IOException(
@@ -885,9 +886,12 @@ public final class ProsperoLauncher {
  }
  private int lastOffset(){return Math.max(0,(contentTotal+columns()-1)/columns()*columns()-capacity());}
  private ProsperoModrinth.Hit visibleHit(int slot){return contentHits.get(contentOffset-hitStart+slot);}
- private void moveSearch(int index){
+ private void moveSearch(int index){moveSearch(index,false);}
+ private void moveSearch(int index,boolean jump){
   index=Math.max(0,Math.min(index,contentTotal-1));
   int offset=contentOffset;
+  if(jump&&index>=offset+capacity())offset=Math.min(lastOffset(),offset+capacity());
+  if(jump&&index<offset)offset=Math.max(0,offset-capacity());
   if(index<offset)offset=index/columns()*columns();
   if(index>=offset+capacity())offset=index/columns()*columns()+columns()-capacity();
   int focus=4+index-offset;
@@ -904,7 +908,7 @@ public final class ProsperoLauncher {
  private void searchInput(int b)throws Exception{
   boolean shader=contentKind==ProsperoModrinth.Kind.SHADER;
   if((b&0x300)!=0){
-   if(contentTotal>0)moveSearch(contentOffset+(row>=4&&row<16?row-4:0)+((b&0x200)!=0?capacity():-capacity()));
+   if(contentTotal>0)moveSearch(contentOffset+(row>=4&&row<16?row-4:0)+((b&0x200)!=0?capacity():-capacity()),true);
    return;
   }
   if(row<4||row>=16){
@@ -941,12 +945,13 @@ public final class ProsperoLauncher {
   modrinth.toggle(library.game(detail),new ProsperoModrinth.Selection(hit.id(),hit.title(),contentKind));
   contentQueue=modrinth.queue(library.game(detail));
  }
- private boolean installedGrid;
+ private boolean installedGrid,installedIcons;
+ private boolean iconsOnly(){return contentInstalled&&installedIcons;}
  private int installedFilter,installedStart,browseStart;
  private String installedQuery="";
  private List<ProsperoModrinth.Local> allInstalled=List.of();
- private int columns(){return installedGrid?4:1;}
- private int capacity(){return installedGrid?12:8;}
+ private int columns(){return iconsOnly()?8:installedGrid?4:1;}
+ private int capacity(){return iconsOnly()?16:installedGrid?12:8;}
  private void filterInstalled(int start){
   String term=installedQuery.toLowerCase(Locale.ROOT);
   localContent=allInstalled.stream().filter(i->installedFilter==0||i.disabled()==(installedFilter==2))
@@ -969,7 +974,12 @@ public final class ProsperoLauncher {
  private boolean installedInput(int b){
   int cols=columns(),base=row>=20?20:4,slot=row-base;
   if((b&0x300)!=0){
-   if(contentTotal>0)moveInstalled(contentOffset+Math.max(0,slot)+((b&0x200)!=0?capacity():-capacity()),false);
+   if(contentTotal>0){
+    int step=(b&0x200)!=0?capacity():-capacity();
+    int target=contentOffset+Math.max(0,slot)+step;
+    contentOffset=Math.clamp(contentOffset+step,0,lastOffset());
+    moveInstalled(target,false);
+   }
    return true;
   }
   if(row<4){
@@ -980,7 +990,12 @@ public final class ProsperoLauncher {
    if((b&0x4000)!=0){
     if(row==0)beginName(12);
     if(row==1&&mods){installedFilter=(installedFilter+1)%3;filterInstalled(0);}
-    if(row==2){installedGrid=!installedGrid;filterInstalled(contentOffset);}
+    if(row==2){
+     if(installedIcons){installedIcons=false;installedGrid=false;}
+     else if(installedGrid)installedIcons=true;
+     else installedGrid=true;
+     filterInstalled(contentOffset);
+    }
     if(row==3){
      installedStart=contentOffset;contentInstalled=false;contentOffset=browseStart/columns()*columns();
      hitStart=0;contentHits=List.of();contentTotal=0;row=INSTALLED_BUTTON;browse();
@@ -1072,7 +1087,7 @@ public final class ProsperoLauncher {
     else return state();
     if(click)return tickModel(0x4000);
    }
-   else if(kind==3&&(page==10?target<choices().size():page==13?target<ProsperoInput.ROWS:page==2?target<SETTINGS_ROWS:page==SERVER_SETTINGS_PAGE?target<SERVER_SETTING_ROWS.length:page==STORAGE_PAGE?target<2:target<32)){row=target;top=false;if(click)return tickModel(0x4000);}
+   else if(kind==3&&(page==10?target<choices().size():page==13?target<ProsperoInput.ROWS:page==2?target<SETTINGS_ROWS:page==SERVER_SETTINGS_PAGE?target<SERVER_SETTING_ROWS.length:page==STORAGE_PAGE?target<2:page==12&&iconsOnly()?target<36:target<32)){row=target;top=false;if(click)return tickModel(0x4000);}
   }else if(tag==2){int key=command&255;
    if(key==1)return tickModel(page==6?0x8000:0x4000);
    if(key==2&&page==6){if(!keyboard.isEmpty())keyboard=keyboard.substring(0,keyboard.offsetByCodePoints(keyboard.length(),-1));}
@@ -1123,7 +1138,7 @@ public final class ProsperoLauncher {
     }
     if(buttons!=0)cached=null;return state();
    }
-   if(page==12){contentInput(buttons);if(buttons!=0)cached=null;return state();}
+   if(page==12){contentInput(buttons|((buttons&0xc00)>>2));if(buttons!=0)cached=null;return state();}
    if(page==10){int count=choices().size();if(dropdownKind==1||dropdownKind==2){if((buttons&0x80)!=0&&row%8>0)row--;if((buttons&0x20)!=0&&row%8<7&&row+1<count)row++;if((buttons&0x10)!=0)row=Math.max(row%8,row-8);if((buttons&0x40)!=0&&row+8<count)row+=8;}else{if((buttons&0x10)!=0)row=Math.max(0,row-1);if((buttons&0x40)!=0)row=Math.min(count-1,row+1);if((buttons&0x80)!=0)row=Math.max(0,row-1);if((buttons&0x20)!=0)row=Math.min(count-1,row+1);}if((buttons&0x2000)!=0){page=dropdownReturn;row=dropdownRow;listFirst=listReturnFirst;}else if((buttons&0x4000)!=0&&count>0)choose();if(buttons!=0)cached=null;return state();}
    if(page==9&&pendingSodium!=null){
     if(busy)return state();
@@ -1236,8 +1251,8 @@ public final class ProsperoLauncher {
   if(page==12){f[82]=contentKind.title;f[83]=""+contentTotal;f[84]=""+contentOffset;f[91]=""+contentQueue.size();f[92]=contentQuery.isEmpty()?"Search Modrinth...":contentQuery;f[93]=""+contentRows();f[103]=contentInstalled?"INSTALLED":"BROWSE";f[102]=activeContentIcon;for(int n=0;n<contentRows();n++){
    if(contentInstalled){
     var item=localContent.get(contentOffset+n);
-    f[111+n]=(item.disabled()?"[D] ":"[I] ")+item.title();
-    if(n<4)f[85+n]=f[111+n];
+    f[iconsOnly()?32+n:111+n]=(item.disabled()?"[D] ":"[I] ")+item.title();
+    if(n<4)f[85+n]=f[iconsOnly()?32+n:111+n];
     f[n<6?96+n:125+n-6]=contentIcons.getOrDefault(item.project(),"");
    }
    else{
@@ -1250,10 +1265,10 @@ public final class ProsperoLauncher {
     f[n<6?96+n:125+n-6]=contentIcons.getOrDefault(hit.id(),"");
    }
   }
-  f[123]=installedGrid?"GRID":"LIST";
-  if(!contentInstalled)f[7]="D-PAD  Navigate     X  Select     L2 / R2  Jump     CIRCLE  Back";
+  f[123]=iconsOnly()?"ICONS":installedGrid?"GRID":"LIST";
+  if(!contentInstalled)f[7]="D-PAD  Navigate     X  Select     L1/R1 or L2/R2  Jump     CIRCLE  Back";
   if(contentInstalled){
-   f[7]="D-PAD  Navigate     "+(contentKind==ProsperoModrinth.Kind.MOD?"X  Toggle     ":"")+"TRIANGLE  Uninstall     L2 / R2  Jump     CIRCLE  Back";
+   f[7]="D-PAD  Navigate     "+(contentKind==ProsperoModrinth.Kind.MOD?"X  Toggle     ":"")+"TRIANGLE  Uninstall     L1/R1 or L2/R2  Jump     CIRCLE  Back";
    f[92]=installedQuery.isEmpty()?"Search installed…":installedQuery;
    f[124]=contentKind!=ProsperoModrinth.Kind.MOD?"":installedFilter==0?"All mods":installedFilter==1?"Enabled":"Disabled";
   }

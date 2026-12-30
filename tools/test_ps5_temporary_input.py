@@ -72,6 +72,13 @@ int main(void){
  sample(0);captured=true;pump();sample(0);pump();ps5_temp_keys[12]=SDL_SCANCODE_I;ps5_temp_keys[13]=SDL_SCANCODE_I;
  sample(PAD_CROSS|PAD_TRIANGLE);pump();assert(keys[SDL_SCANCODE_I]);sample(PAD_TRIANGLE);pump();assert(keys[SDL_SCANCODE_I]);sample(0);pump();assert(!keys[SDL_SCANCODE_I]);
  ps5_temp_keys[12]=513;sample(PAD_CROSS);pump();assert(mouse[SDL_BUTTON_LEFT]);sample(0);pump();assert(!mouse[SDL_BUTTON_LEFT]);
+ PS5_LoadExtras("3,10,514,513,11");
+ prior=events;
+ sample(PAD_TOUCH_PAD);samples[0].touch_side=1;pump();sample(0);pump();assert(events==prior);
+ sample(PAD_TOUCH_PAD);samples[0].touch_side=1;pump();sample(0);pump();assert(events==prior+2);
+ tick+=300000000;pump();assert(events==prior+2);
+ sample(PAD_TOUCH_PAD);samples[0].touch_side=2;pump();sample(0);pump();assert(events==prior+2);
+ tick+=300000000;pump();assert(events==prior+4);
  PS5_LoadExtras("3,10,514");
  sample(PAD_TOUCH_PAD);samples[0].touch_side=1;pump();prior=events;sample(0);pump();assert(events==prior+2&&!keys[10]);
  sample(PAD_TOUCH_PAD);samples[0].touch_side=2;pump();prior=events;sample(0);pump();assert(events==prior+2&&!mouse[SDL_BUTTON_RIGHT]);

@@ -18,20 +18,24 @@ static struct {
 static unsigned short ps5_temp_keys[32];
 static unsigned ps5_keyboard_shortcut;
 static Uint32 ps5_touch_click;
+static unsigned ps5_double_code[2];
+static Uint64 ps5_tap_deadline[2];
 static void PS5_LoadExtras(const char *text){
     // Separate hint keeps existing 30-slot profiles and old launchers compatible.
     if(!text)return;
-    unsigned parts[3]={0};
-    for(int i=0;i<3;i++){
+    unsigned parts[5]={0};
+    for(int i=0;i<5;i++){
         int digits=0;
         while(*text>='0'&&*text<='9'){
             if(++digits>3)return;
             parts[i]=parts[i]*10+(*text++-'0');
         }
         if(!digits||parts[i]>515||parts[i]==512||(i==0&&parts[i]>6))return;
-        if(i<2){if(*text++!=',')return;}else if(*text)return;
+        if(i==2&&!*text)break;
+        if(i<4){if(*text++!=',')return;}else if(*text)return;
     }
     ps5_keyboard_shortcut=parts[0];ps5_temp_keys[30]=parts[1];ps5_temp_keys[31]=parts[2];
+    ps5_double_code[0]=parts[3];ps5_double_code[1]=parts[4];
 }
 static bool PS5_KeyboardShortcut(Uint32 held,Uint32 edge,unsigned side){
     switch(ps5_keyboard_shortcut){
@@ -59,10 +63,19 @@ static void PS5_TempKeys(Uint64 now, Uint32 keys, Uint8 buttons, SDL_Window *win
     for(int i=0;i<3;i++)if((mapped^old_mouse)&(1u<<i))SDL_SendMouseButton(now,window,ps5_temp.mouse,(Uint8)(i==2?SDL_BUTTON_MIDDLE:i?SDL_BUTTON_RIGHT:SDL_BUTTON_LEFT),(mapped&(1u<<i))!=0);
     ps5_temp.keys=keys;ps5_temp.buttons=buttons;
 }
+// The two high bits are pulse slots. Restore the single-click mapping after release.
+static void PS5_TouchPulse(SDL_Window *window,Uint64 now,unsigned side,bool twice,Uint32 keys,Uint8 buttons)
+{
+    unsigned slot=30+side,original=ps5_temp_keys[slot];
+    if(twice)ps5_temp_keys[slot]=ps5_double_code[side];
+    PS5_TempKeys(now,keys|(1u<<slot),buttons,window);
+    PS5_TempKeys(now,keys,buttons,window);
+    ps5_temp_keys[slot]=original;
+}
 static void PS5_TempRelease(SDL_Window *window, Uint64 now)
 {
     PS5_TempKeys(now,0,0,window);
-    ps5_touch_click=0;ps5_temp.primed=false;ps5_temp.last_pump=0;ps5_temp.held=0;ps5_temp.cursor_ready=false;ps5_temp.typing=false;
+    ps5_tap_deadline[0]=ps5_tap_deadline[1]=0;ps5_touch_click=0;ps5_temp.primed=false;ps5_temp.last_pump=0;ps5_temp.held=0;ps5_temp.cursor_ready=false;ps5_temp.typing=false;
     (void)client_wsi_keyboard(false,0,0,0,"");
     (void)client_wsi_cursor(false,0,0,0);
 }
@@ -123,7 +136,7 @@ static void PS5_PumpTemporaryInput(SDL_Window *window)
         if(!captured||held&~PAD_TOUCH_PAD)ps5_touch_click=0;
         else if(edge&PAD_TOUCH_PAD)ps5_touch_click=p->touch_side;
         else if(!layer){
-            if(ps5_touch_click==1||ps5_touch_click==2)tap=1u<<(29+ps5_touch_click);
+            if(ps5_touch_click==1||ps5_touch_click==2)tap=ps5_touch_click;
             ps5_touch_click=0;
         }
         if(held&PAD_OPTIONS)keys|=1u<<5;
@@ -192,11 +205,26 @@ static void PS5_PumpTemporaryInput(SDL_Window *window)
         if(was_typing&&!ps5_temp.typing)ps5_temp.blocked|=held;
         if(!was_typing&&!ps5_temp.typing&&!layer&&(edge&(PAD_L1|PAD_R1)))
             SDL_SendMouseWheel(now,window,ps5_temp.mouse,0,(edge&PAD_L1)?1.0f:-1.0f,SDL_MOUSEWHEEL_NORMAL);
-        if(tap)PS5_TempKeys(now,keys|tap,buttons,window);
+        if(tap){
+            unsigned side=tap-1;
+            Uint64 deadline=ps5_tap_deadline[side];
+            if(deadline && now>deadline)PS5_TouchPulse(window,now,side,false,keys,buttons);
+            bool twice=deadline && now<=deadline;
+            if(twice||!ps5_double_code[side]){
+                ps5_tap_deadline[side]=0;
+                PS5_TouchPulse(window,now,side,twice,keys,buttons);
+            }else ps5_tap_deadline[side]=now+280000000ull;
+        }
         PS5_TempKeys(now,keys,buttons,window);last=p;
     }
     (void)client_wsi_keyboard(ps5_temp.typing&&!captured,ps5_temp.character,ps5_temp.lower,ps5_temp.symbols,ps5_temp.preview);
     if(!(pad_players()&1u)) {PS5_TempRelease(window,now);return;}
+    for(unsigned side=0;side<2;side++){
+        if(ps5_tap_deadline[side]&&now>=ps5_tap_deadline[side]){
+            ps5_tap_deadline[side]=0;
+            PS5_TouchPulse(window,now,side,false,ps5_temp.keys,ps5_temp.buttons);
+        }
+    }
     /* Repeats for navigation/editing; never repeated activation or idle input. */
     for(int i=0;i<8;++i)if(i!=4 && i!=5 && (ps5_temp.keys&(1u<<i)) && now>=ps5_temp.repeat_at[i]) {
         SDL_SendKeyboardKey(now,ps5_temp.keyboard,0,ps5_temp_keys[i],true);

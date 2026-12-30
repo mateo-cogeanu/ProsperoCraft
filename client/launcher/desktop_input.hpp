@@ -46,7 +46,7 @@ inline DesktopHit search_toolbar_hit(bool shader,int x,int y){
   if(x>=item.x&&x<item.x+item.width)return {3,item.row};
  return {};
 }
-inline DesktopHit content_hit(int x,int y,int count,bool local,bool grid,bool mods,bool shader){
+inline DesktopHit content_hit(int x,int y,int count,bool local,bool grid,bool mods,bool shader,bool icons=false){
  if(y>=258&&y<334){
   if(!local)return search_toolbar_hit(shader,x,y);
   if(x>=70&&x<(mods?835:1165))return {3,0};
@@ -55,6 +55,11 @@ inline DesktopHit content_hit(int x,int y,int count,bool local,bool grid,bool mo
   if(x>=1515&&x<1840)return {3,3};
  }
  for(int i=0;i<count;++i){
+  if(icons){
+   int dx=x-70-i%8*220,dy=y-352-i/8*276;
+   if(dx>=0&&dx<204&&dy>=0&&dy<260)return {3,(dy>=204?20:4)+i};
+   continue;
+  }
   int dx=x-70-(grid?i%4*440:0),dy=y-352-(grid?i/4*184:i*69),w=grid?424:1744;
   if(dx<0||dx>=w||dy<0||dy>=(grid?168:61))continue;
   int ry=dy-(grid?106:7);
@@ -62,7 +67,7 @@ inline DesktopHit content_hit(int x,int y,int count,bool local,bool grid,bool mo
  }
  return {};
 }
-inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide=0,bool offline=false,bool installed=false,bool shader=false,bool local_profiles=false,bool servers=false,int settings_offset=0,bool server_select=true,bool server_action=true,bool vanilla=false,bool grid=false,bool mods=false){
+inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide=0,bool offline=false,bool installed=false,bool shader=false,bool local_profiles=false,bool servers=false,int settings_offset=0,bool server_select=true,bool server_action=true,bool vanilla=false,bool grid=false,bool mods=false,bool icons=false){
  auto box=[&](int a,int b,int w,int h){return x>=a&&x<a+w&&y>=b&&y<b+h;};
  if(page==18){
   if(box(136,807,790,76))return {3,0};
@@ -73,7 +78,7 @@ inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide
  const int* tx=servers?server_tab_x:standard_tab_x;
  const int* widths=servers?server_tab_width:standard_tab_width;
  if(!modal)for(int i=0;i<(servers?4:3);i++)if(box(tx[i],52,widths[i],68))return {0,slot_tab(i,servers)};
- if(page==12)return content_hit(x,y,count,installed,grid,mods,shader);
+ if(page==12)return content_hit(x,y,count,installed,grid,mods,shader,icons);
  if(page==16){
   if(server_select){
    for(int i=0;i<server_rows&&first+i<count;i++)
