@@ -455,6 +455,7 @@ public final class ClientStartup25 {
    ProsperoBindings.verify(MemoryUtil.class.getClassLoader());stage("PS5_BINDINGS packaged OpenAL classes share parent owner");
    System.loadLibrary("ps5clientgpu");System.loadLibrary("ps5clientgl");System.loadLibrary("ps5shaderc");System.loadLibrary("ps5sdl");System.loadLibrary("ps5openal");
    org.lwjgl.sdl.SDLHints.SDL_SetHint("PS5_CONTROLLER_BINDINGS",ProsperoLauncher.controllerBindings());
+   org.lwjgl.sdl.SDLHints.SDL_SetHint("PS5_INPUT_EXTRAS",ProsperoLauncher.inputExtras());
    boolean controls=org.lwjgl.sdl.SDLHints.SDL_SetHint("PS5_TEMPORARY_CONTROLS",System.getProperty("ps5.temporaryControls","1"));
    stage("Temporary SDL controls hint="+org.lwjgl.sdl.SDLHints.SDL_GetHint("PS5_TEMPORARY_CONTROLS")+" accepted="+controls+";D-pad/left stick=menu arrows,X=select,Circle=back,Triangle=Tab,Square=Backspace;gamepad subsystem hands off to future mods");
    if(ProsperoLauncher.selectedZink()){

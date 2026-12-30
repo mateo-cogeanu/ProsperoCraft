@@ -15,14 +15,41 @@ static struct {
     Uint32 held;float cursor_x,cursor_y;bool cursor_ready,typing,lower,mode_known,captured;int character;
     bool active,primed, devices,symbols;Uint32 keyboard_direction;Uint64 keyboard_repeat;char preview[129];unsigned preview_length;
 } ps5_temp;
-static unsigned short ps5_temp_keys[30];
+static unsigned short ps5_temp_keys[32];
+static unsigned ps5_keyboard_shortcut;
+static Uint32 ps5_touch_click;
+static void PS5_LoadExtras(const char *text){
+    // Separate hint keeps existing 30-slot profiles and old launchers compatible.
+    if(!text)return;
+    unsigned parts[3]={0};
+    for(int i=0;i<3;i++){
+        int digits=0;
+        while(*text>='0'&&*text<='9'){
+            if(++digits>3)return;
+            parts[i]=parts[i]*10+(*text++-'0');
+        }
+        if(!digits||parts[i]>515||parts[i]==512||(i==0&&parts[i]>6))return;
+        if(i<2){if(*text++!=',')return;}else if(*text)return;
+    }
+    ps5_keyboard_shortcut=parts[0];ps5_temp_keys[30]=parts[1];ps5_temp_keys[31]=parts[2];
+}
+static bool PS5_KeyboardShortcut(Uint32 held,Uint32 edge,unsigned side){
+    switch(ps5_keyboard_shortcut){
+    case 1:return (edge&PAD_L3)!=0;
+    case 2:return (edge&PAD_R3)!=0;
+    case 3:return (held&(PAD_L3|PAD_R3))==(PAD_L3|PAD_R3)&&(edge&(PAD_L3|PAD_R3));
+    case 4:return (held&PAD_TOUCH_PAD)&&(edge&PAD_R3);
+    case 5:case 6:return (edge&PAD_TOUCH_PAD)&&side==ps5_keyboard_shortcut-4;
+    default:return ((held&PAD_TOUCH_PAD)&&(edge&PAD_R3))||(edge&PAD_L3);
+    }
+}
 static bool ps5_temp_bindings_ready;
-static bool PS5_MappedDown(Uint32 keys,unsigned code){for(int n=0;n<30;n++)if(ps5_temp_keys[n]==code&&(keys&(1u<<n)))return true;return false;}
-static Uint8 PS5_MappedMouse(Uint32 keys,Uint8 buttons){for(int n=0;n<30;n++)if((keys&(1u<<n))&&ps5_temp_keys[n]>=513)buttons|=(Uint8)(1u<<(ps5_temp_keys[n]-513));return buttons;}
+static bool PS5_MappedDown(Uint32 keys,unsigned code){for(int n=0;n<32;n++)if(ps5_temp_keys[n]==code&&(keys&(1u<<n)))return true;return false;}
+static Uint8 PS5_MappedMouse(Uint32 keys,Uint8 buttons){for(int n=0;n<32;n++)if((keys&(1u<<n))&&ps5_temp_keys[n]>=513)buttons|=(Uint8)(1u<<(ps5_temp_keys[n]-513));return buttons;}
 static void PS5_TempKeys(Uint64 now, Uint32 keys, Uint8 buttons, SDL_Window *window)
 {
     Uint8 mapped=PS5_MappedMouse(keys,buttons),old_mouse=PS5_MappedMouse(ps5_temp.keys,ps5_temp.buttons);
-    for(int n=0;n<30;n++) {
+    for(int n=0;n<32;n++) {
         unsigned code=ps5_temp_keys[n];if(!code||code>=512)continue;
         bool seen=false;for(int j=0;j<n;j++)if(ps5_temp_keys[j]==code)seen=true;if(seen)continue;
         bool before=PS5_MappedDown(ps5_temp.keys,code),after=PS5_MappedDown(keys,code);
@@ -35,7 +62,7 @@ static void PS5_TempKeys(Uint64 now, Uint32 keys, Uint8 buttons, SDL_Window *win
 static void PS5_TempRelease(SDL_Window *window, Uint64 now)
 {
     PS5_TempKeys(now,0,0,window);
-    ps5_temp.primed=false;ps5_temp.last_pump=0;ps5_temp.held=0;ps5_temp.cursor_ready=false;ps5_temp.typing=false;
+    ps5_touch_click=0;ps5_temp.primed=false;ps5_temp.last_pump=0;ps5_temp.held=0;ps5_temp.cursor_ready=false;ps5_temp.typing=false;
     (void)client_wsi_keyboard(false,0,0,0,"");
     (void)client_wsi_cursor(false,0,0,0);
 }
@@ -49,7 +76,7 @@ static bool PS5_GamepadOwned(void){
 static void PS5_PumpTemporaryInput(SDL_Window *window)
 {
     Uint64 now=SDL_GetTicksNS();
-    if(!ps5_temp_bindings_ready){for(int n=0;n<30;n++)ps5_temp_keys[n]=ps5_default_bindings[n];(void)ps5_parse_bindings(SDL_GetHint("PS5_CONTROLLER_BINDINGS"),ps5_temp_keys);ps5_temp_bindings_ready=true;}
+    if(!ps5_temp_bindings_ready){for(int n=0;n<30;n++)ps5_temp_keys[n]=ps5_default_bindings[n];(void)ps5_parse_bindings(SDL_GetHint("PS5_CONTROLLER_BINDINGS"),ps5_temp_keys);PS5_LoadExtras(SDL_GetHint("PS5_INPUT_EXTRAS"));ps5_temp_bindings_ready=true;}
     /* Explicit opt-in, with automatic handoff when a mod opens a gamepad.
      * Future Controlify integration must also turn this hint off explicitly. */
     if(!window || SDL_GetKeyboardFocus()!=window ||
@@ -83,11 +110,22 @@ static void PS5_PumpTemporaryInput(SDL_Window *window)
         /* Release launch-held buttons/triggers before they can activate items. */
         ps5_temp.blocked&=held;held&=~ps5_temp.blocked;
         Uint32 edge=held&~ps5_temp.held;ps5_temp.held=held;
-        if(!captured&&(((held&PAD_TOUCH_PAD)&&(edge&PAD_R3))||(edge&PAD_L3))){
+        bool toggle=!captured&&PS5_KeyboardShortcut(held,edge,p->touch_side);
+        if(toggle){
+            ps5_temp.blocked|=held&(PAD_TOUCH_PAD|PAD_L3|PAD_R3);
+            held&=~ps5_temp.blocked;edge&=~ps5_temp.blocked;
             ps5_temp.typing=!ps5_temp.typing;ps5_temp.keyboard_direction=0;ps5_temp.keyboard_repeat=0;
             if(ps5_temp.typing){ps5_temp.character=10;ps5_temp.lower=true;ps5_temp.preview_length=0;ps5_temp.preview[0]=0;}
         }
         Uint32 keys=0;bool layer=(held&PAD_TOUCH_PAD)!=0;
+        // Resolve a bare click on release so existing touchpad chords win.
+        Uint32 tap=0;
+        if(!captured||held&~PAD_TOUCH_PAD)ps5_touch_click=0;
+        else if(edge&PAD_TOUCH_PAD)ps5_touch_click=p->touch_side;
+        else if(!layer){
+            if(ps5_touch_click==1||ps5_touch_click==2)tap=1u<<(29+ps5_touch_click);
+            ps5_touch_click=0;
+        }
         if(held&PAD_OPTIONS)keys|=1u<<5;
         if(captured) {
             if(held&PAD_CROSS)keys|=1u<<12;
@@ -129,7 +167,7 @@ static void PS5_PumpTemporaryInput(SDL_Window *window)
         if(!layer){if(captured){if(held&0x20000000u)keys|=1u<<28;if(held&0x10000000u)keys|=1u<<29;}else buttons=((held&0x20000000u)?1:0)|((held&0x10000000u)?2:0);}
         if(!captured&&!layer) {
             if(held&PAD_CROSS)buttons|=1;
-            if(held&PAD_R3)buttons|=4;
+            if((held&PAD_R3)&&ps5_keyboard_shortcut!=3)buttons|=4;
         }
         if(layer&&captured&&(held&PAD_R3))buttons=4;
         if(ps5_temp.typing&&captured)ps5_temp.typing=false;
@@ -154,6 +192,7 @@ static void PS5_PumpTemporaryInput(SDL_Window *window)
         if(was_typing&&!ps5_temp.typing)ps5_temp.blocked|=held;
         if(!was_typing&&!ps5_temp.typing&&!layer&&(edge&(PAD_L1|PAD_R1)))
             SDL_SendMouseWheel(now,window,ps5_temp.mouse,0,(edge&PAD_L1)?1.0f:-1.0f,SDL_MOUSEWHEEL_NORMAL);
+        if(tap)PS5_TempKeys(now,keys|tap,buttons,window);
         PS5_TempKeys(now,keys,buttons,window);last=p;
     }
     (void)client_wsi_keyboard(ps5_temp.typing&&!captured,ps5_temp.character,ps5_temp.lower,ps5_temp.symbols,ps5_temp.preview);

@@ -60,7 +60,8 @@ struct pad_sample {
    float orientation[4];
    float acceleration[3];
    float angular_velocity[3];
-   uint8_t reserved[24];
+   uint8_t touch_count, touch_padding[7];
+   struct { uint16_t x,y; uint8_t id,pad[3]; } touches[2];
    int32_t connected;
    uint64_t timestamp_us;
    uint8_t extension[16];
@@ -68,6 +69,7 @@ struct pad_sample {
    uint8_t remaining[15];
 };
 _Static_assert(offsetof(struct pad_sample, angular_velocity) == 0x28, "angular velocity sits at 0x28");
+_Static_assert(offsetof(struct pad_sample, touches)==0x3c, "first touch sits at 0x3c");
 _Static_assert(sizeof(struct pad_sample) == 120, "the console's pad samples are 120 bytes");
 _Static_assert(offsetof(struct pad_sample, connected) == 0x4c, "connection state sits at 0x4c");
 _Static_assert(offsetof(struct pad_sample, timestamp_us) == 0x50, "the timestamp sits at 0x50");
@@ -271,7 +273,8 @@ pad_poll(struct pad *pad)
          state->taken[state->taken_count++] = (struct pad_reading){
             s->buttons, s->left_x, s->left_y, s->right_x, s->right_y, s->l2, s->r2,
             s->connected != 0, s->timestamp_us,
-            {s->angular_velocity[0],s->angular_velocity[1],s->angular_velocity[2]}};
+            {s->angular_velocity[0],s->angular_velocity[1],s->angular_velocity[2]},
+            s->touch_count==1 && s->touches[0].x<1920 ? (s->touches[0].x<960 ? 1 : 2) : 0};
          state->connected = s->connected != 0;state->intercepted=(s->buttons&PAD_INTERCEPTED)!=0;
          if(!s->connected||(s->buttons&PAD_INTERCEPTED))(void)pad_player_reset_triggers(player);
          if (s->connected && !(s->buttons & PAD_INTERCEPTED))

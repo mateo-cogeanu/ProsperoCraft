@@ -80,6 +80,7 @@ struct pad_reading {
    bool connected;
    uint64_t timestamp_us;
    float angular_velocity[3]; /* radians/second */
+   uint8_t touch_side; /* 1 left, 2 right, 0 unknown or multiple contacts */
 };
 
 /* Every reading the last pad_poll took, oldest first (the console keeps up to

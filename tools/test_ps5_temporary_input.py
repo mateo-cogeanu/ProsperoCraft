@@ -21,7 +21,7 @@ static float motion_x;static int wheels,cursor_calls,character,texts;static char
 static struct pad_reading samples[64];static int count=1;static uint32_t players=1;
 Uint64 SDL_GetTicksNS(void){return tick;}
 SDL_Window *SDL_GetKeyboardFocus(void){return focus;}
-const char* SDL_GetHint(const char*name){assert(!strcmp(name,"PS5_CONTROLLER_BINDINGS"));return NULL;}
+const char* SDL_GetHint(const char*name){assert(!strcmp(name,"PS5_CONTROLLER_BINDINGS")||!strcmp(name,"PS5_INPUT_EXTRAS"));return NULL;}
 bool SDL_GetHintBoolean(const char *name,bool fallback){assert(!strcmp(name,"PS5_TEMPORARY_CONTROLS")&&!fallback);return enabled;}
 SDL_InitFlags SDL_WasInit(SDL_InitFlags flags){assert(flags==SDL_INIT_GAMEPAD);return mod?SDL_INIT_GAMEPAD:0;}
 SDL_Gamepad* SDL_GetGamepadFromID(SDL_JoystickID id){return mod&&opened&&id==1?(SDL_Gamepad*)(uintptr_t)2:NULL;}
@@ -72,6 +72,15 @@ int main(void){
  sample(0);captured=true;pump();sample(0);pump();ps5_temp_keys[12]=SDL_SCANCODE_I;ps5_temp_keys[13]=SDL_SCANCODE_I;
  sample(PAD_CROSS|PAD_TRIANGLE);pump();assert(keys[SDL_SCANCODE_I]);sample(PAD_TRIANGLE);pump();assert(keys[SDL_SCANCODE_I]);sample(0);pump();assert(!keys[SDL_SCANCODE_I]);
  ps5_temp_keys[12]=513;sample(PAD_CROSS);pump();assert(mouse[SDL_BUTTON_LEFT]);sample(0);pump();assert(!mouse[SDL_BUTTON_LEFT]);
+ PS5_LoadExtras("3,10,514");
+ sample(PAD_TOUCH_PAD);samples[0].touch_side=1;pump();prior=events;sample(0);pump();assert(events==prior+2&&!keys[10]);
+ sample(PAD_TOUCH_PAD);samples[0].touch_side=2;pump();prior=events;sample(0);pump();assert(events==prior+2&&!mouse[SDL_BUTTON_RIGHT]);
+ sample(PAD_TOUCH_PAD);samples[0].touch_side=1;pump();sample(PAD_TOUCH_PAD|PAD_UP);pump();prior=events;sample(0);pump();assert(events==prior+1);
+ captured=false;sample(0);pump();sample(PAD_R3);pump();assert(!keyboard_visible&&!mouse[SDL_BUTTON_MIDDLE]);
+ sample(PAD_L3|PAD_R3);pump();assert(keyboard_visible);pump();assert(keyboard_visible);
+ sample(0);pump();sample(PAD_L3|PAD_R3);pump();assert(!keyboard_visible);
+ PS5_LoadExtras("6,0,0");sample(0);pump();sample(PAD_TOUCH_PAD);samples[0].touch_side=1;pump();assert(!keyboard_visible);
+ sample(0);pump();sample(PAD_TOUCH_PAD);samples[0].touch_side=2;pump();assert(keyboard_visible);
  unsigned short parsed[30];memcpy(parsed,ps5_default_bindings,sizeof(parsed));assert(!ps5_parse_bindings("4,0",parsed));assert(parsed[0]==82);
  char profile[256]={0};int offset=0;for(int n=0;n<30;n++)offset+=snprintf(profile+offset,sizeof(profile)-(size_t)offset,"%s%u",n?",":"",ps5_default_bindings[n]);assert(ps5_parse_bindings(profile,parsed));for(int n=0;n<30;n++)assert(parsed[n]==ps5_default_bindings[n]);
  assert(!ps5_parse_bindings("82,81,80,79,40,41,43,42,26,22,4,7,44,8,225,224,9,20,62,58,59,60,23,56,15,68,30,38,513,516",parsed));
