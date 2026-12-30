@@ -12,6 +12,18 @@ public class DesktopCheck {
  static void set(Object o,String key,Object v)throws Exception{var f=o.getClass().getDeclaredField(key);f.setAccessible(true);f.set(o,v);var c=o.getClass().getDeclaredField("cached");c.setAccessible(true);c.set(o,null);}
  static int click(int page,int kind,int row){return 0x10008000|page<<20|kind<<16|row;}
  public static void main(String[] args)throws Exception{
+  for(String v:List.of("26.4","26.4.1")){
+   ok(ProsperoVersions.catalog(v,"release",false)&&ProsperoLauncher.supported(v));
+   for(String loader:List.of("vanilla","fabric")){
+    ok(ProsperoLauncher.launchable(v,loader)&&ProsperoLauncher.experimental(v,loader));
+    ok(!ProsperoGraphics.zink(v,loader)&&ProsperoGraphics.vulkan(v,"SDL"));
+   }
+   ok(!ProsperoLauncher.launchable(v,"neoforge")&&!ProsperoLauncher.launchable(v,"forge"));
+  }
+  ok(!ProsperoLauncher.supported("26.4.2")&&!ProsperoLauncher.supported("26.4-rc-1"));
+  ok(ProsperoLauncher.residentJnaPath("lib/jna-5.19.1-mojang.jar"));
+  ok(ProsperoLauncher.residentJnaPath("lib/jna-5.19.1.jar"));
+  ok(!ProsperoLauncher.residentJnaPath("lib/jna-platform-5.19.1-mojang.jar"));
   ok(ProsperoLauncher.supported("26.2","fabric"));ok(!ProsperoLauncher.developmentTest("26.2","fabric"));ok(!ProsperoChannel.fabric262Test());ok(!ProsperoLauncher.supported("26.1","fabric"));
   var root=Files.createDirectories(Path.of(args[0])).toRealPath();var lib=new ProsperoLibrary(root);lib.settings().showIntro=false;lib.save();var item=lib.add("Preserved","26.2",1,"fabric");lib.ready(item,true);String saved=Files.readString(root.resolve("library.json"));
   var m=new ProsperoLauncher(new ProsperoAuth(),root,url->{throw new AssertionError("No network");});

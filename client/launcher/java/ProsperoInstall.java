@@ -190,7 +190,7 @@ public final class ProsperoInstall {
   if(fetched){if(offline)throw new IOException("Cached version metadata is unavailable. Connect online to refresh this instance.");metadata=json(version.url,cancelled);}
   if(!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(metadata)).equals(version.sha1))throw new IOException("Version metadata checksum mismatch");
   JsonObject meta=object(metadata);if(!version.id.equals(meta.get("id").getAsString()))throw new IOException("Version metadata identity mismatch");
-  int javaMajor=meta.getAsJsonObject("javaVersion").get("majorVersion").getAsInt();if((ProsperoVersions.java17(version.id)&&javaMajor!=17)||(ProsperoVersions.release121(version.id)&&javaMajor!=21)||javaMajor<8||javaMajor>100)throw new IOException("Invalid publisher Java requirement");
+  int javaMajor=meta.getAsJsonObject("javaVersion").get("majorVersion").getAsInt();if((ProsperoVersions.java17(version.id)&&javaMajor!=17)||(ProsperoVersions.release121(version.id)&&javaMajor!=21)||(ProsperoVersions.release264(version.id)&&javaMajor!=25)||javaMajor<8||javaMajor>100)throw new IOException("Invalid publisher Java requirement");
   if(!"net.minecraft.client.main.Main".equals(meta.get("mainClass").getAsString()))throw new IOException("Unsupported client entry point");
   if(fetched){
    active(cancelled);
@@ -209,6 +209,8 @@ public final class ProsperoInstall {
    if(name.startsWith("org.lwjgl:lwjgl-sdl:"))receipt.window="SDL";
    JsonObject downloads=lib.getAsJsonObject("downloads");if(downloads==null||!downloads.has("artifact"))continue;JsonObject artifact=downloads.getAsJsonObject("artifact");String path="libraries/"+artifact.get("path").getAsString();relative(root,path);receipt.files.add(pin(path,artifact));receipt.classpath.add(path);
   }
+  if(ProsperoVersions.release264(version.id)&&(!"SDL".equals(receipt.window)||receipt.classpath.stream().noneMatch(ProsperoLauncher::residentJnaPath)))
+   throw new IOException("Unsupported 26.4 native libraries");
   JsonObject index=meta.getAsJsonObject("assetIndex");FilePin indexPin=pin("assets/indexes/"+receipt.assetIndex+".json",index);receipt.files.add(indexPin);
   progress.update("Reading asset list",0,1);obtain(indexPin,cancelled,offline);JsonObject objects=object(Files.readAllBytes(relative(root,indexPin.path))).getAsJsonObject("objects");Set<String> unique=new HashSet<>();
   for(var entry:objects.entrySet()){JsonObject row=entry.getValue().getAsJsonObject();String sha=row.get("hash").getAsString();if(!sha.matches("[a-f0-9]{40}"))throw new IOException("Invalid asset hash");if(unique.add(sha))receipt.files.add(new FilePin("assets/objects/"+sha.substring(0,2)+"/"+sha,"https://resources.download.minecraft.net/"+sha.substring(0,2)+"/"+sha,sha,row.get("size").getAsLong()));}
