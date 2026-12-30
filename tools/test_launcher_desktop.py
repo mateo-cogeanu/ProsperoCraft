@@ -15,7 +15,7 @@ public class DesktopCheck {
   for(String v:List.of("26.4","26.4.1")){
    ok(ProsperoVersions.catalog(v,"release",false)&&ProsperoLauncher.supported(v));
    for(String loader:List.of("vanilla","fabric")){
-    ok(ProsperoLauncher.launchable(v,loader)&&ProsperoLauncher.experimental(v,loader));
+    ok(ProsperoLauncher.launchable(v,loader)&&ProsperoLauncher.experimental(v,loader)==loader.equals("fabric"));
     ok(!ProsperoGraphics.zink(v,loader)&&ProsperoGraphics.vulkan(v,"SDL"));
    }
    ok(!ProsperoLauncher.launchable(v,"neoforge")&&!ProsperoLauncher.launchable(v,"forge"));
