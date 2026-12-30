@@ -37,23 +37,18 @@ inline constexpr int server_settings_panel_x(int column){return settings_x+colum
 inline unsigned pointer_command(int page,int kind,int target,bool click){return 0x10000000u|(unsigned(page)<<20)|(unsigned(kind)<<16)|(click?0x8000:0)|unsigned(target);}
 struct DesktopHit {int kind=-1,target=0;};
 struct SearchButton {int row,x,width;};
-inline std::array<SearchButton,5> search_toolbar(bool shaders){
- return {{{0,70,shaders?400:780},{1,shaders?490:870,360},{3,shaders?870:1250,270},
-          {16,1160,shaders?360:0},{17,1540,300}}};
-}
-inline DesktopHit search_toolbar_hit(bool shader,int x,int y){
- if(y>=258&&y<334)for(auto item:search_toolbar(shader))
-  if(x>=item.x&&x<item.x+item.width)return {3,item.row};
- return {};
+// Adapted from MCVR's tab and toolbar layout. Reserve 4..35 for 341 tiles.
+inline constexpr SearchButton content_tabs[]={{40,630,290},{41,940,290}};
+inline std::array<SearchButton,4> content_tools(bool local,bool mods,bool shader){
+ if(local)return {{{0,70,mods?990:1390},{1,1080,mods?380:0},{2,1480,360},{-1,0,0}}};
+ return {{{0,70,shader?620:990},{1,shader?710:1080,380},{3,shader?1110:1480,shader?300:360},{16,1430,shader?410:0}}};
 }
 inline DesktopHit content_hit(int x,int y,int count,bool local,bool grid,bool mods,bool shader,bool icons=false){
- if(y>=258&&y<334){
-  if(!local)return search_toolbar_hit(shader,x,y);
-  if(x>=70&&x<(mods?835:1165))return {3,0};
-  if(mods&&x>=855&&x<1165)return {3,1};
-  if(x>=1185&&x<1495)return {3,2};
-  if(x>=1515&&x<1840)return {3,3};
- }
+ if(y>=173&&y<241)for(auto item:content_tabs)
+  if(x>=item.x&&x<item.x+item.width)return {3,item.row};
+ if(y>=258&&y<334)for(auto item:content_tools(local,mods,shader))
+  if(item.width&&x>=item.x&&x<item.x+item.width)return {3,item.row};
+ if(y>=908&&y<960&&x>=1510&&x<1840)return {6,0};
  for(int i=0;i<count;++i){
   if(icons){
    int dx=x-70-i%8*220,dy=y-352-i/8*276;
@@ -74,6 +69,7 @@ inline DesktopHit desktop_hit(int page,int x,int y,int first,int count,int slide
   if(box(958,807,822,76))return {3,1};
   return {};
  }
+ if(page==19){if(box(480,717,450,76))return {3,0};if(box(950,717,490,76))return {3,1};return {};}
  bool modal=page==server_settings_page||page==6||(page>=7&&page<=11)||page==14||page==15;
  const int* tx=servers?server_tab_x:standard_tab_x;
  const int* widths=servers?server_tab_width:standard_tab_width;

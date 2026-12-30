@@ -125,11 +125,11 @@ struct Canvas {
   surface->list.bordered_rect(rect,20,positive?fill.with_alpha(0.96f):themed(0,0),1.2f,themed(0xb3efd4,0.13f+focus*0.14f));
   motion=motion||std::abs(state.focus.value-state.focus.target)>0.001f||press>0.001f;
  }
- void button(int x,int y,int w,int h,const char* text,bool active,bool primary,bool press=false){
+ void button(int x,int y,int w,int h,const char* text,bool active,bool primary,bool press=false,bool symbol=false){
   control(x,y,w,h,active,press,std::string_view(text)=="DONE");const float size=h<64?24:30;
-  auto& face=surface->fonts.semibold;auto clipped=face.font->fit(text,size,float(w-98));
+  auto& face=surface->fonts.semibold;auto clipped=face.font->fit(text,size,float(w-(symbol?140:98)));
   const bool danger=std::string_view(text)=="DELETE INSTANCE"||std::string_view(text)=="UNINSTALL";
-  hui::ui::text(surface->list,face,clipped,float(x+32),float(y)+(h-size)/2+face.font->ascent(size),size,themed(danger?0xf0b4ac:primary?0xc9f5cd:0xeaf0e8));
+  hui::ui::text(surface->list,face,clipped,float(x+(symbol?76:32)),float(y)+(h-size)/2+face.font->ascent(size),size,themed(danger?0xf0b4ac:primary?0xc9f5cd:0xeaf0e8));
   label(x+w-48,y+int((h-size)/2),">",unsigned(size),0xa9eab6);
  }
 

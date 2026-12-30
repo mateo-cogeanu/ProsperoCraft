@@ -1,0 +1,3 @@
+Launcher navigation and icon rendering adapted from Tom (Shadow1363), MCVR
+v1.20, https://github.com/Shadow1363/MCVR/tree/v1.20 (GPL-3.0-or-later).
+Lucide 0.468.0 icons include Feather contributors. See notices/Lucide-LICENSE.txt.

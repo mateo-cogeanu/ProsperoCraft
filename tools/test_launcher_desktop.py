@@ -32,6 +32,16 @@ public class DesktopCheck {
   ok(icons.tick(0x400)[84].equals("0"));
   ok(icons.tick(0x200)[84].equals("16"));
   ok(icons.tick(0x100)[84].equals("0"));
+  for(int tile=0;tile<16;tile++){
+   icons.tick(0x10000000|12<<20|3<<16|(4+tile));
+   var info=icons.tick(0x1000);
+   ok(info[11].equals("19")&&info[82].equals("Item "+tile)&&info[70].equals(tile+".jar"));
+   ok(icons.tick(0x2000)[15].equals(""+(4+tile)));
+  }
+  ok(icons.tick(click(12,6,0))[11].equals("19"));
+  ok(icons.tick(click(19,3,0))[11].equals("12"));
+  ok(icons.tick(click(12,3,32))[85].equals("12.jar"));
+  icons.tick(0x2000);
   var dialog=icons.tick(click(12,3,35));
   ok(dialog[11].equals("14")&&dialog[85].equals("15.jar"));
   icons.tick(0x2000);
@@ -134,7 +144,16 @@ int main(){
   assert(content_hit(x,y+100,16,true,false,true,false,true).target==4+i);
   assert(content_hit(x,y+230,16,true,false,true,false,true).target==20+i);
  }
- assert(content_hit(1300,290,0,false,true,false,true).target==16);
+ assert(content_hit(1600,290,0,false,true,false,true).target==16);
+ assert(content_hit(1240,290,0,false,true,false,true).target==3);
+ for(bool local:{true,false}){
+  assert(content_hit(730,200,16,local,false,true,false,local).target==40);
+  assert(content_hit(1040,200,16,local,false,true,false,local).target==41);
+  assert(content_hit(1620,931,16,local,false,true,false,local).kind==6);
+ }
+ assert(desktop_hit(19,520,750,0,0).target==0);
+ assert(desktop_hit(19,1260,750,0,0).target==1);
+ assert(desktop_hit(19,1100,70,0,0).kind==-1);
  assert(desktop_hit(5,800,550,0,0,0,false,false,false,false,false,0,true,true,true).target==3);
  assert(desktop_hit(5,800,550,0,0).target==2);
  assert(desktop_hit(2,1000,70,0,10,0,false,false,false,false,true).target==3);assert(desktop_hit(2,1400,70,0,10,0,false,false,false,false,true).target==1);

@@ -64,6 +64,20 @@ final class ProsperoModrinth {
   ProsperoDownloads.noLinks(path);
   return path;
  }
+ // Details need only the top-level manifest. Never expand nested JARs on this path.
+ static String[] modDetails(Path game,Local item)throws Exception {
+  if(item.kind()!=Kind.MOD)throw new IOException("Not a Fabric mod");
+  try(var zip=new java.util.zip.ZipFile(localPath(game,item).toFile())){
+   var entry=zip.getEntry("fabric.mod.json");
+   if(entry==null)throw new IOException("No Fabric manifest");
+   var scan=new ProsperoDependencies.Scan();
+   try(var input=zip.getInputStream(entry)){scan.manifest(scan.bounded(input),(path,depth)->{},0);}
+   var root=scan.roots.values().iterator().next();
+   var requirements=new ArrayList<String>();
+   root.depends().forEach((name,terms)->requirements.add(name+" "+String.join(" or ",terms)));
+   return new String[]{root.id()+"  /  "+root.version(),requirements.isEmpty()?"No required dependencies declared":"Requires "+String.join(", ",requirements)};
+  }
+ }
  synchronized void toggleEnabled(Path game,Local item)throws Exception {
   if(item==null||item.kind!=Kind.MOD)throw new IOException("Only mods can be enabled or disabled");
   Path source=localPath(game,item);

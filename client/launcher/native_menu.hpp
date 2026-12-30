@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "lucide_icons.hpp"
 #include <atomic>
 #include <cmath>
 #include <pthread.h>
@@ -229,10 +230,35 @@ inline void selection(Canvas& c,int x,int y,int w,int h){
  c.rounded(int(focus.x)-4+inset,int(focus.y)-4+inset,unsigned(focus.w)+8-inset*2,unsigned(focus.h)+8-inset*2,22,ink(press?0xe0ffe4:0xa9eab6));
 #endif
 }
+// Adapted from Shadow1363/MCVR v1.20. See NOTICE.
+inline void menu_symbol(Canvas& c,int x,int y,int kind,unsigned rgb,int scale=1){
+ (void)c;
+ mcvr_lucide::draw(kind,[&](mcvr_lucide::Run r){
+#ifdef PROSPERO_TOOLKIT
+  prospero_ui::surface->list.rounded_rect({float(x+r.x*scale),float(y+r.y*scale),float(r.w*scale),float(scale)},0,prospero_ui::themed(rgb,float(r.alpha)/255.f));
+#else
+  if(r.alpha>127)c.rectangle(x+r.x*scale,y+r.y*scale,r.w*scale,scale,static_cast<ps5::demo::Color>(ink(rgb)));
+#endif
+ });
+}
+inline void content_button(Canvas& c,SearchButton item,int symbol,int y,const char* text,bool focus,bool selected){
+ int x=item.x,w=item.width,h=y==173?68:76;
+ if(focus)selection(c,x,y,w,h);
+ c.rounded(x,y,w,h,16,ink(focus?0x355c48:selected?0x244438:0x14251e));
+ menu_symbol(c,x+19,y+h/2-16,symbol,selected?0xa9eab6:0xc7f4cf);
+ title(c,x+64,y+h/2-16,text,27,w-78);
+ if(selected)c.rounded(x+24,y+h-6,w-48,4,2,ink(0xa9eab6));
+}
 inline void action(Canvas& c,int x,int y,int w,const char* text,bool active,bool primary=false,int height=76){
 #ifdef PROSPERO_TOOLKIT
  const bool press=active&&pressed_at&&now_ms()-pressed_at<110;
- if(active)selection(c,x,y,w,height);c.button(x,y,w,height,text,active,primary,press);if(press)animating=true;
+ if(active)selection(c,x,y,w,height);const std::string_view caption=text;
+ int symbol=caption=="MODS"?17:caption=="SHADERS"?41:caption=="RESOURCE PACKS"?34:
+  caption=="DUPLICATE INSTANCE"?23:caption=="DELETE INSTANCE"?28:caption=="DONE"?40:
+  caption=="BROWSER UPLOADS"?42:caption=="CREATE & DOWNLOAD"?1:-1;
+ c.button(x,y,w,height,text,active,primary,press,symbol>=0);
+ if(symbol>=0)menu_symbol(c,x+25,y+height/2-16,symbol,symbol==28?0xf0b4ac:0xc7f4cf);
+ if(press)animating=true;
  // Continue refreshing while the component's own focus and press springs settle.
  if(now_ms()<component_motion_until)animating=true;
  return;
@@ -338,28 +364,33 @@ inline void compose_content(Canvas& c) noexcept {
   hold_track(c,1320,740,520,76,row==1);
  }else if(page==13){
   scrolling_list(c,false);
+ }else if(page==19){
+  c.rounded(410,242,1100,615,32,ink(0x10221c));
+  content_icon(c,480,306,124,fields[96].data());
+  title(c,642,310,fields[82].data(),42,790);
+  title(c,644,377,fields[85].data(),26,785,0xa9eab6);
+  title(c,480,463,fields[107].data(),26,960,0x9cb9a7);
+  wrap(c,480,524,fields[70].data(),952,4,27);
+  action(c,480,717,450,"Back",row==0);
+  action(c,950,717,490,fields[86].data(),row==1,true);
  }else if(page==12){
   const bool local=!std::strcmp(fields[103].data(),"INSTALLED");
   const bool icons=local&&!std::strcmp(fields[123].data(),"ICONS");
   const bool grid=!std::strcmp(fields[123].data(),"GRID"),mods=local&&fields[124][0];
   const bool shader=!std::strcmp(fields[82].data(),"Shaders");
   const int cols=icons?8:grid?4:1,pitch=icons?276:grid?184:69,first=number(84)/cols;
-  char heading[120];std::snprintf(heading,sizeof heading,"%s   /   %s",fields[82].data(),local?"Installed":"Modrinth");
-  title(c,70,178,heading,56,1430);
-  char count[64];std::snprintf(count,sizeof count,"%d %s",number(83),local?(number(83)==1?"file":"files"):(number(83)==1?"result":"results"));
-  label(c,1840-int(Canvas::text_width(count,25)),202,count,25,0x9cb9a7);
-  if(local){
-   action(c,70,258,mods?765:1095,fields[92].data(),row==0);
-   if(mods)action(c,855,258,310,fields[124].data(),row==1);
-   action(c,1185,258,310,icons?"List view":grid?"Icon view":"Grid view",row==2);
-   action(c,1515,258,325,"Browse",row==3,true);
-  }else{
-   char queue[64];std::snprintf(queue,sizeof queue,"Download all (%d)",number(91));
-   for(auto item:search_toolbar(shader)){
-    if(!item.width)continue;
-    const char* text=item.row==0?fields[92].data():item.row==1?queue:item.row==3?(grid?"List view":"Grid view"):item.row==16?fields[95].data():"Installed";
-    action(c,item.x,258,item.width,text,row==item.row,item.row==1&&number(91)>0);
-   }
+  title(c,70,178,fields[82].data(),46,430);
+  char count[32];std::snprintf(count,sizeof count,"%d",number(83));
+  title(c,515,192,count,26,103,0x9cb9a7);
+  for(auto item:content_tabs)content_button(c,item,item.row==40?18:17,173,item.row==40?"Browse":"Installed",row==item.row,item.row==(local?41:40));
+  title(c,1270,192,fields[107].data(),25,570,0x9cb9a7);
+  char queue[56];std::snprintf(queue,sizeof queue,"Download all (%d)",number(91));
+  for(auto item:content_tools(local,mods,shader)){
+   if(!item.width)continue;
+   const char* text=item.row==0?fields[92].data():item.row==1?(local?fields[124].data():queue):
+     item.row==16?fields[95].data():icons?"List view":grid?(local?"Icon view":"List view"):"Grid view";
+   int symbol=item.row==0?0:item.row==1?(local?2:1):item.row==16?19:icons||(!local&&grid)?26:grid?49:3;
+   content_button(c,item,symbol,258,text,row==item.row,false);
   }
   float position=float(first);
 #ifdef PROSPERO_TOOLKIT
@@ -426,6 +457,10 @@ inline void compose_content(Canvas& c) noexcept {
   int slot=row>=20?row-20:row-4;
   if(slot>=0&&slot<number(93))title(c,76,914,fields[icons?32+slot:111+slot].data()+4,22,1210,0x9cb9a7);
 
+  if(slot>=0&&slot<number(93)){
+   c.rounded(1510,908,330,52,16,ink(0x244438));
+   title(c,1550,919,"SQUARE   Details",23,270,0xc7f4cf);
+  }
   if(slot<0&&!local)title(c,76,914,fields[70].data(),22,1750,0x9cb9a7);
  }else if(page==18){
   const bool confirm=!std::strcmp(fields[82].data(),"CONFIRM");
@@ -495,8 +530,11 @@ inline void compose_content(Canvas& c) noexcept {
 #else
    c.rounded(settings_x,y+slide,settings_width,settings_row_height,18,ink(active?0x1e3c30:0x142b24));
 #endif
-   label(c,settings_x+35,y+12+slide,setting.name,32);
-   label(c,settings_x+36,y+52+slide,setting.detail,23,0x98b4a3);
+   static constexpr int symbols[]={30,1,45,47,21,44,39,46,32,36,38};
+   static_assert(sizeof(symbols)/sizeof(*symbols)==count);
+   menu_symbol(c,settings_x+31,y+slide+settings_row_height/2-16,symbols[i],active?0xb6f2be:0x9cb9a7);
+   label(c,settings_x+90,y+12+slide,setting.name,32);
+   label(c,settings_x+91,y+52+slide,setting.detail,23,0x98b4a3);
    const int right=settings_x+settings_width;
    const bool toggle=setting.toggle>=0;
    const int value_right=right-(toggle?138:84);

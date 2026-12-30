@@ -48,6 +48,8 @@ public class ContentCheck {
   denied(()->api.downloadAll(game,"26.3","fabric",(s,d,t)->{},()->true));check(api.queue(game).size()==1,"cancel cleared queue");
   api.toggle(game,new ProsperoModrinth.Selection("shaderA","Pack",ProsperoModrinth.Kind.SHADER));api.toggle(game,new ProsperoModrinth.Selection("resourceA","Textures",ProsperoModrinth.Kind.RESOURCE));
   Set<ProsperoModrinth.Kind> currentKinds=new HashSet<>();api.downloadAll(game,"26.3","fabric",(s,d,t)->{},()->false,f->currentKinds.add(f.kind()));check(currentKinds.size()==3,"current-download observer category coverage");check(api.queue(game).isEmpty()&&api.installed(game).files.size()==4,"dependencies/queue receipt");for(String path:List.of("mods/mod-a.jar","mods/dep-b.jar","shaderpacks/pack.zip","resourcepacks/resources.zip"))check(Files.isRegularFile(game.resolve(path)),"wrong content path "+path);
+  var summary=ProsperoModrinth.modDetails(game,new ProsperoModrinth.Local("A","mod-a.jar","modA",ProsperoModrinth.Kind.MOD));
+  check(summary[0].contains("1.0.0")&&summary[1].contains("dependencies"),"read root Fabric metadata offline");
   check(Files.readString(game.resolve("world-preserved")).equals("KEEP"),"world changed");
   api.toggle(game,new ProsperoModrinth.Selection("modA","A",ProsperoModrinth.Kind.MOD));api.downloadAll(game,"26.3","fabric",(s,d,t)->{},()->false);check(api.installed(game).files.size()==4,"duplicate install");
   var bad=JsonParser.parseString(new String(bodies.get("version:modA"))).getAsJsonObject();bad.add("game_versions",JsonParser.parseString("[\"26.2\"]"));bodies.put("version:modA",bytes(bad.toString()));denied(()->api.version("modA","",ProsperoModrinth.Kind.MOD,"26.3",()->false));
@@ -130,11 +132,18 @@ public class ContentCheck {
   check(Files.readString(pack).equals(settings.replace("shadowmapscale=100","shadowmapscale=50")),"other settings changed");
   check(Files.readString(pack.resolveSibling("pack.before-prospero106.txt")).equals(settings),"shadow backup");check(ProsperoShaderSettings.toggle(game)==100&&Files.readString(pack).equals(settings),"full shadows restore");
   Files.createDirectories(lib.game(fabric).resolve("mods"));Files.writeString(lib.game(fabric).resolve("mods/manual.jar"),"original");
-  set(model,"page",12);set(model,"row",3);model.tick(0x20);check(model.tick(0)[15].equals("17"),"Installed horizontal navigation");model.tick(0x4000);
+  set(model,"page",12);set(model,"row",3);model.tick(0x20);check(model.tick(0)[15].equals("41"),"Installed horizontal navigation");model.tick(0x4000);
   end=System.nanoTime()+5_000_000_000L;while(model.tick(0)[64].equals("BUSY")&&System.nanoTime()<end)Thread.sleep(5);
   check(model.tick(0)[103].equals("INSTALLED")&&model.tick(0)[93].equals("1")&&model.tick(0)[85].contains("manual.jar"),"Installed UI actual folder");
-  model.tick(0x4000);end=System.nanoTime()+5_000_000_000L;while(model.tick(0)[64].equals("BUSY")&&System.nanoTime()<end)Thread.sleep(5);check(model.tick(0)[103].equals("BROWSE"),"return Browse");
-  set(model,"contentKind",ProsperoModrinth.Kind.SHADER);set(model,"row",3);model.tick(0x20);check(model.tick(0)[15].equals("16"),"shadow horizontal navigation");model.tick(0x4000);check(model.tick(0)[95].equals("SHADOWS: 50%")&&ProsperoShaderSettings.scale(lib.game(fabric))==50,"shadow UI persist");model.tick(0x20);check(model.tick(0)[15].equals("17"),"shadow to Installed");
+  model.tick(0x40);model.tick(0x40);
+  check(model.tick(0)[15].equals("4"),"Installed tab to toolbar to results");
+  model.tick(0x2000);check(model.tick(0)[11].equals("5"),"return to instance settings");
+  model.tick(0x4000);
+  end=System.nanoTime()+5_000_000_000L;while(model.tick(0)[64].equals("BUSY")&&System.nanoTime()<end)Thread.sleep(5);
+  check(model.tick(0)[103].equals("INSTALLED")&&model.tick(0)[15].equals("4")&&model.tick(0)[85].contains("manual.jar"),"restore installed view and focus");
+  model.tick(0x10);model.tick(0x10);check(model.tick(0)[15].equals("41"),"results to toolbar to Installed tab");
+  model.tick(0x80);model.tick(0x4000);end=System.nanoTime()+5_000_000_000L;while(model.tick(0)[64].equals("BUSY")&&System.nanoTime()<end)Thread.sleep(5);check(model.tick(0)[103].equals("BROWSE"),"return Browse");
+  set(model,"contentKind",ProsperoModrinth.Kind.SHADER);set(model,"row",3);model.tick(0x20);check(model.tick(0)[15].equals("16"),"shadow horizontal navigation");model.tick(0x4000);check(model.tick(0)[95].equals("SHADOWS: 50%")&&ProsperoShaderSettings.scale(lib.game(fabric))==50,"shadow UI persist");model.tick(0x20);check(model.tick(0)[15].equals("41"),"shadow to Installed");
   set(model,"contentKind",ProsperoModrinth.Kind.MOD);set(model,"contentInstalled",true);set(model,"localContent",api.local(lib.game(fabric),ProsperoModrinth.Kind.MOD));set(model,"contentOffset",0);set(model,"page",12);set(model,"row",4);
   model.tick(0x4000);
   end=System.nanoTime()+5_000_000_000L;while(model.tick(0)[64].equals("BUSY")&&System.nanoTime()<end)Thread.sleep(5);
@@ -172,7 +181,10 @@ public class ContentCheck {
   set(model,"contentHits",hits);set(model,"contentTotal",21);set(model,"row",3);
   model.tick(0x40);model.tick(0x20);for(int n=0;n<3;n++)model.tick(0x40);
   check(model.tick(0)[84].equals("4")&&model.tick(0)[120].endsWith("Result 13"),"search scroll");
-  model.tick(0x4000);check(model.tick(0)[120].startsWith("[X]"),"queue scrolled result");
+  var details=model.tick(0x1000);
+  check(details[11].equals("19")&&details[82].equals("Result 13")&&details[86].equals("Add to queue"),"browse details");
+  model.tick(0x2000);check(model.tick(0)[15].equals("13")&&model.tick(0)[84].equals("4"),"restore browse position");
+  model.tick(0x1000);model.tick(0x20);model.tick(0x4000);check(model.tick(0)[120].startsWith("[X]"),"queue scrolled result");
   model.tick(0x4000);check(model.tick(0)[120].startsWith("[ ]"),"unqueue scrolled result");
   set(model,"localContent",List.of(new ProsperoModrinth.Local("Example","example.jar","result13",ProsperoModrinth.Kind.MOD,false)));
   model.tick(0x4000);check(model.tick(0)[11].equals("14")&&model.tick(0)[85].equals("example.jar"),"search uninstall");
@@ -199,9 +211,9 @@ public class ContentCheck {
   }
   check(model.tick(0)[111].endsWith("Hit 0"),"reverse across batch");
   for(int n=0;n<16;n++)Files.writeString(modDir.resolve(String.format(Locale.ROOT,"grid%02d.jar",n)),"fixture");
-  set(model,"installedFilter",0);set(model,"installedQuery","");set(model,"row",17);model.tick(0x4000);
+  set(model,"installedFilter",0);set(model,"installedQuery","");set(model,"row",41);model.tick(0x4000);
   end=System.nanoTime()+5_000_000_000L;while(model.tick(0)[64].equals("BUSY")&&System.nanoTime()<end)Thread.sleep(5);
-  for(int n=0;n<4;n++)model.tick(0x40);
+  for(int n=0;n<5;n++)model.tick(0x40);
   model.tick(0x20);model.tick(0x20);model.tick(0x20);model.tick(0x4000);
   check(model.tick(0)[11].equals("14")&&model.tick(0)[85].equals("grid13.jar"),"scrolled grid file identity");
   model.tick(0x20);model.tick(0x4000);
