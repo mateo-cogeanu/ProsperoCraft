@@ -1,5 +1,17 @@
 # Changelog
 
+## 01.000.348 · DualSense detection and Fabric startup, 2026-12-31
+
+### DualSense support in Controlify 4
+
+Fixed a startup error that left Controlify unable to detect the DualSense on Fabric 26.3. Tested on PS5 with Controlify 4.1.0. You can keep your existing instance and controller settings.
+
+### Minecraft 1.21.x
+
+- Changed audio startup to address crashes when launching Fabric 1.21.1 and 1.21.11 on firmware 14.42.
+- Adjusted terrain generation to use up to six background workers on those two Fabric versions. Your render distance stays unchanged.
+- Updated text rendering on 1.21 and 1.21.1 to reduce flickering in menus.
+
 ## 01.000.344 · Minecraft 26.4 and launcher improvements, 2026-12-30
 
 ### Minecraft 26.4 and 26.4.1
