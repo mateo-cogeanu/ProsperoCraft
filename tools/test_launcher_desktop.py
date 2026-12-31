@@ -12,6 +12,15 @@ public class DesktopCheck {
  static void set(Object o,String key,Object v)throws Exception{var f=o.getClass().getDeclaredField(key);f.setAccessible(true);f.set(o,v);var c=o.getClass().getDeclaredField("cached");c.setAccessible(true);c.set(o,null);}
  static int click(int page,int kind,int row){return 0x10008000|page<<20|kind<<16|row;}
  public static void main(String[] args)throws Exception{
+  for(String v:List.of("1.21.1","1.21.11","1.21","1.21.10","1.21.2","26.3","26.4.1")){
+   System.setProperty("max.bg.threads","5");
+   ProsperoFabric.configureWorkers(v);
+   ok(Integer.getInteger("max.bg.threads")==((v.equals("1.21.1")||v.equals("1.21.11"))?3:5));
+  }
+  System.setProperty("max.bg.threads","2");
+  ProsperoFabric.configureWorkers("1.21.1");
+  ok(Integer.getInteger("max.bg.threads")==2);
+  System.clearProperty("max.bg.threads");
   for(String v:List.of("26.4","26.4.1")){
    ok(ProsperoVersions.catalog(v,"release",false)&&ProsperoLauncher.supported(v));
    for(String loader:List.of("vanilla","fabric")){

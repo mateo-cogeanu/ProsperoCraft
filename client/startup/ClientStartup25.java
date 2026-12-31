@@ -463,8 +463,7 @@ public final class ClientStartup25 {
     if(!org.lwjgl.sdl.SDLHints.SDL_SetHint("PS5_RENDER_SIZE",size))throw new IllegalStateException("Selected Zink resolution hint refused");
     stage("PS5_ZINK selected render size="+size+" source=launcher-setting");
     System.setProperty("ps5.opengl.provider","zink");
-    if(("01.000.300".equals(ProsperoBuild.VERSION)||"01.000.301".equals(ProsperoBuild.VERSION)||
-        "01.000.302".equals(ProsperoBuild.VERSION)||"01.000.303".equals(ProsperoBuild.VERSION)||"01.000.304".equals(ProsperoBuild.VERSION)||"01.000.305".equals(ProsperoBuild.VERSION)||"01.000.306".equals(ProsperoBuild.VERSION)||"01.000.307".equals(ProsperoBuild.VERSION)||"01.000.308".equals(ProsperoBuild.VERSION)||"01.000.309".equals(ProsperoBuild.VERSION)||"01.000.310".equals(ProsperoBuild.VERSION)||"01.000.311".equals(ProsperoBuild.VERSION)||"01.000.312".equals(ProsperoBuild.VERSION)||"01.000.313".equals(ProsperoBuild.VERSION)||"01.000.314".equals(ProsperoBuild.VERSION)||"01.000.315".equals(ProsperoBuild.VERSION)||"01.000.316".equals(ProsperoBuild.VERSION)||"01.000.317".equals(ProsperoBuild.VERSION))&&ProsperoLauncher.selectedLegacy121()){
+    if(ProsperoLauncher.selectedLegacy121()){
      if(!org.lwjgl.sdl.SDLHints.SDL_SetHint("PS5_LEGACY_GUI_VERTEX_UPLOAD","1"))
       throw new IllegalStateException("Legacy Zink upload hint refused");
      stage("PS5_ZINK legacy immediate vertex upload policy requested");
@@ -517,7 +516,7 @@ public final class ClientStartup25 {
    ProsperoSession session=new ProsperoSession(reports.resolve("mc-client/logs"),ProsperoLauncher.selectedShutdownAccessors(),ProsperoLauncher.selected121Fabric());
    ProsperoFailure.record(reports,clientInstance,session.sessionMarker());
    Thread gameThread=Thread.currentThread();
-   boolean legacyFrameTiming = ProsperoLauncher.observeLegacy121Frames();
+   boolean legacyFrameTiming = ProsperoLauncher.observeLegacy121Frames() && !ProsperoLauncher.limitedFabricLaunch();
    try(FrameObserver frames=(legacyFrameTiming || ProsperoLauncher.observeFabric263Stalls())
        ?new FrameObserver(gameThread, console, legacyFrameTiming, ProsperoLauncher.selected121Fabric()):null;
        ProsperoExit exit=cleanSystemExit(false)?new ProsperoExit(
