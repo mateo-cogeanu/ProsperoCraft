@@ -34,7 +34,13 @@ static _Atomic(MapProc) driver_map;
 static _Atomic(UnmapProc) driver_unmap;
 static atomic_flag fallback_reported = ATOMIC_FLAG_INIT;
 static atomic_flag reported = ATOMIC_FLAG_INIT;
+#ifdef PS5_CLIENT_UPLOAD_LOG
+extern void client_sdl_diagnostic(const char *);
+#define UPLOAD_TRACE(message, code, client_message) client_sdl_diagnostic(client_message)
+#else
 extern void client_gpu_stage(const char *, int);
+#define UPLOAD_TRACE(message, code, client_message) client_gpu_stage(message, code)
+#endif
 #endif
 
 static void legacy_buffer_data(unsigned int target, ptrdiff_t size, const void *data, unsigned int usage)
@@ -51,7 +57,7 @@ static void legacy_buffer_data(unsigned int target, ptrdiff_t size, const void *
         if (flush && atomic_exchange_explicit(&pending_text, text, memory_order_relaxed)) {
             flush();
             if (!atomic_flag_test_and_set_explicit(&flush_reported, memory_order_relaxed))
-                client_gpu_stage("Submitted full-bright quad batch before buffer reuse", 1);
+                UPLOAD_TRACE("Submitted full-bright quad batch before buffer reuse", 1, "PS5_GUI submitted glyph batch");
         }
         // Avoid orphaning and mapping unrelated dynamic geometry each frame.
         // Flush the preceding glyph draw above even when switching to geometry.
@@ -77,13 +83,13 @@ static void legacy_buffer_data(unsigned int target, ptrdiff_t size, const void *
             memcpy(dst, data, (size_t)size);
             if (unmap(target)) {
                 if (!atomic_flag_test_and_set_explicit(&reported, memory_order_relaxed))
-                    client_gpu_stage("First mapped dynamic vertex upload (bytes)", (int)size);
+                    UPLOAD_TRACE("First mapped dynamic vertex upload (bytes)", (int)size, "PS5_GUI mapped glyph upload");
                 return;
             }
         }
         // Unmap can report a lost store. Replace all bytes in either failure case.
         if (!atomic_flag_test_and_set_explicit(&fallback_reported, memory_order_relaxed))
-            client_gpu_stage("Mapped upload fallback (bytes)", (int)size);
+            UPLOAD_TRACE("Mapped upload fallback (bytes)", (int)size, "PS5_GUI map fallback");
 #endif
     }
     upload(target, size, data, usage);
@@ -103,14 +109,14 @@ GlProc __wrap_clientgpu_ps5zink_get_proc_address(const char *name)
     GlProc map = __real_clientgpu_ps5zink_get_proc_address("glMapBufferRange");
     GlProc unmap = __real_clientgpu_ps5zink_get_proc_address("glUnmapBuffer");
     if (!map || !unmap) {
-        client_gpu_stage("Mapped upload unavailable", 0);
+        UPLOAD_TRACE("Mapped upload unavailable", 0, "PS5_GUI map unavailable");
         return address;
     }
     atomic_store_explicit(&driver_flush, (FlushProc)__real_clientgpu_ps5zink_get_proc_address("glFlush"),
                           memory_order_release);
     atomic_store_explicit(&driver_map, (MapProc)map, memory_order_release);
     atomic_store_explicit(&driver_unmap, (UnmapProc)unmap, memory_order_release);
-    client_gpu_stage("Mapped upload resolver installed", 1);
+    UPLOAD_TRACE("Mapped upload resolver installed", 1, "PS5_GUI resolver installed");
 #endif
     atomic_store_explicit(&driver_buffer_data, (BufferDataProc)address, memory_order_release);
     return (GlProc)legacy_buffer_data;

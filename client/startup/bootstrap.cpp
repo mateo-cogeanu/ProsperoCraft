@@ -563,7 +563,12 @@ void run_test(int i) {
    {const_cast<char *>("-Djava.util.concurrent.ForkJoinPool.common.parallelism=3"),nullptr},
 #elif defined(PROSPERO_CHUNK_WORKERS_5)
    // Vanilla sizes the shared terrain worker pool from availableProcessors minus one.
+#ifdef PROSPERO_FABRIC_WORKERS_6
+   // Leave the default game cap at five. The two Fabric trials opt into six.
+   {const_cast<char *>("-XX:ActiveProcessorCount=7"),nullptr},
+#else
    {const_cast<char *>("-XX:ActiveProcessorCount=6"),nullptr},
+#endif
    {const_cast<char *>("-Dmax.bg.threads=5"),nullptr},
    {const_cast<char *>("-Djava.util.concurrent.ForkJoinPool.common.parallelism=3"),nullptr},
 #else

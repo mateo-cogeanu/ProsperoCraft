@@ -74,7 +74,12 @@ final class ProsperoFabric {
   return new ProsperoGameLoader(urls.toArray(URL[]::new),vanilla.getParent(),matched);
  }
  ProsperoDependencies.Versions dependencies(String game)throws Exception {Receipt receipt=read(game);verify(receipt);for(var entry:receipt.files)if(entry.path.contains("/fabric-loader/"))return new ProsperoDependencies.Versions(ProsperoInstall.relative(cache,entry.path),receipt.loader);throw new IOException("Fabric loader metadata is unavailable. Repair the instance download.");}
+ static boolean sixWorkerTrial(String version){
+  return "1.21.1".equals(version)||"1.21.11".equals(version);
+ }
  static void configure(java.net.URLClassLoader loader,Path game,String version){
+  if("01.000.347".equals(ProsperoBuild.VERSION)&&sixWorkerTrial(version))
+   System.setProperty("max.bg.threads","6");
   // Knot discovers the game from java.class.path. Preserve PS5 dependency overlays
   // ahead of publisher libraries while its own standard Mixin loader owns the game.
   // Restore standard cached resource reads after104 startup stalled with
