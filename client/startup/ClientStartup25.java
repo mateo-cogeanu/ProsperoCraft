@@ -473,6 +473,12 @@ public final class ClientStartup25 {
    if(ProsperoLauncher.selected121()){
     Class<?> matched=Class.forName("prosperocraft.lwjgl333.Bootstrap",true,ProsperoLauncher.gameLoader());
     matched.getMethod("configure").invoke(null);
+    if(ProsperoLauncher.warmFabricAudio()){
+     ClassLoader owner=ProsperoLauncher.gameLoader();
+     Class<?> alc=Class.forName("org.lwjgl.openal.ALC10",false,owner);
+     if(alc.getClassLoader()!=owner)throw new LinkageError("Expected matched LWJGL 3.3.3 audio owner");
+     ProsperoBindings.warmAudio(alc,ClientStartup25::stage);
+    }
     stage("PS5_LWJGL333 matched original3.3.3 bindings and isolated native group configured; Vanilla or Fabric");
    }else if(ProsperoLauncher.selectedGlfw()){
     Configuration.GLFW_LIBRARY_NAME.set(System.mapLibraryName("ps5glfw"));System.loadLibrary("ps5glfw");
@@ -516,7 +522,7 @@ public final class ClientStartup25 {
    ProsperoSession session=new ProsperoSession(reports.resolve("mc-client/logs"),ProsperoLauncher.selectedShutdownAccessors(),ProsperoLauncher.selected121Fabric());
    ProsperoFailure.record(reports,clientInstance,session.sessionMarker());
    Thread gameThread=Thread.currentThread();
-   boolean legacyFrameTiming = ProsperoLauncher.observeLegacy121Frames() && !ProsperoLauncher.limitedFabricLaunch();
+   boolean legacyFrameTiming = ProsperoLauncher.observeLegacy121Frames() && !ProsperoLauncher.warmFabricAudio();
    try(FrameObserver frames=(legacyFrameTiming || ProsperoLauncher.observeFabric263Stalls())
        ?new FrameObserver(gameThread, console, legacyFrameTiming, ProsperoLauncher.selected121Fabric()):null;
        ProsperoExit exit=cleanSystemExit(false)?new ProsperoExit(
