@@ -9,7 +9,7 @@ import java.util.function.*;
 import java.util.zip.ZipFile;
 import com.google.gson.*;
 
-/** Menu-scoped administrative service. One worker/socket/upload; no diagnostics sharing. */
+/** Menu-scoped administrative service. One worker/socket/upload; paired post-crash log export on the instance screen. */
 final class ProsperoWeb implements AutoCloseable {
  static final long PAIRING_MS=5*60_000L;
  static final long MAX_UPLOAD=16L*1024*1024*1024, UPLOAD_MS=30*60_000L, SESSION_MS=15*60_000L;
@@ -115,6 +115,13 @@ final class ProsperoWeb implements AutoCloseable {
    boolean authorized=false;for(String part:headers.getOrDefault("cookie","").split(";"))if(part.strip().equals("prospero="+session)&&!session.isEmpty())authorized=true;
    require(authorized&&clock.getAsLong()<expires,401,"Session expired. Pair using the code on your PS5");
    if(method.equals("POST")&&path.equals("/revoke")){session="";expires=0;respond(out,200,"application/json","{}","Set-Cookie: prospero=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0\r\n");return;}
+   if(method.equals("GET")&&path.equals("/minecraft.log")){
+    String root=System.getProperty("ps5.report.root");
+    require(root!=null&&owner.server()==null&&!owner.selectedInstance().isEmpty(),404,"Open instance management");
+    String log=ProsperoFailure.sessionLog(Path.of(root),owner.selectedInstance());
+    require(log!=null,404,"No retained game log for this instance. Open the last instance that crashed.");
+    respond(out,200,"text/plain; charset=utf-8",log,"Content-Disposition: attachment; filename=minecraft.log\r\n");return;
+   }
    if(method.equals("GET")&&path.equals("/api")){respond(out,200,"application/json",new Gson().toJson(owner.snapshot()),"");return;}
    if(method.equals("GET")&&path.equals("/server")){Object server=owner.server();require(server!=null,409,"Open the Servers tab on your PS5");respond(out,200,"application/json",new Gson().toJson(server),"");return;}
    if(method.equals("POST")&&path.matches("/server/(select|start|restart|cancel|stop|return)")){

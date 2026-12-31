@@ -403,6 +403,13 @@ public final class ClientStartup25 {
    }while(System.nanoTime()<end&&remaining>0);
   }
  }
+ private static void startupSample(String phase){
+  try{
+   Runtime vm=Runtime.getRuntime();
+   stage("PS5_STARTUP_SAMPLE phase="+phase+" estimatedThreads="+Thread.activeCount()
+       +" heapUsedMiB="+((vm.totalMemory()-vm.freeMemory())>>20)+" heapCommittedMiB="+(vm.totalMemory()>>20));
+  }catch(Throwable unavailable){ /* Never block the original game or its shutdown. */ }
+ }
  public static void main(String[] args)throws Throwable{
   boolean showLibraryProgress="1".equals(System.getenv("PROSPERO_LIBRARY_PROGRESS"));
   if(showLibraryProgress)libraryProgress("Opening startup reports",0,0);
@@ -526,11 +533,16 @@ public final class ClientStartup25 {
    try(FrameObserver frames=(legacyFrameTiming || ProsperoLauncher.observeFabric263Stalls())
        ?new FrameObserver(gameThread, console, legacyFrameTiming, ProsperoLauncher.selected121Fabric()):null;
        ProsperoExit exit=cleanSystemExit(false)?new ProsperoExit(
-     ()->session.awaitCleanReturn(gameThread.getContextClassLoader(),2000,ClientStartup25::stage),
+     ()->{
+      if(ProsperoLauncher.conservativeStartup())startupSample("shutdown");
+      session.awaitCleanReturn(gameThread.getContextClassLoader(),2000,ClientStartup25::stage);
+     },
      ()->{if(!cleanSystemExit(true))throw new IllegalStateException("Clean exit unavailable");ProsperoFailure.clear(reports);},console,ClientStartup25::stage):null){
     if(exit!=null)stage("PS5_SESSION SYSTEM_EXIT_OBSERVER_REGISTERED");
     if(frames!=null)frames.start();
-    method.invoke(null,(Object)selectedArguments);
+    if(ProsperoLauncher.conservativeStartup())startupSample("enter");
+    try{method.invoke(null,(Object)selectedArguments);}
+    finally{if(ProsperoLauncher.conservativeStartup())startupSample("return-or-throw");}
    }
    catch(InvocationTargetException failure){throw failure.getCause();}
    stage("Original Main returned;this alone does not establish menu or gameplay success");

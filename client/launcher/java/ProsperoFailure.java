@@ -44,6 +44,38 @@ final class ProsperoFailure {
   }
   return Reason.UNKNOWN;
  }
+ // Only return the retained launch for the instance selected on the console.
+ // Never export unrelated sessions, absolute paths supplied by the browser or a raw log archive.
+ static String sessionLog(Path root,String instance)throws java.io.IOException{
+  Path path=file(root);ProsperoStorageRoot.noLinks(path);
+  if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)>160)return null;
+  String[] data=Files.readString(path).split("\n");
+  if(data.length!=2||!instance.equals(data[0])||!data[1].matches("PS5_MAIN_SESSION [a-f0-9-]{36}"))return null;
+  StringBuilder tail=new StringBuilder();
+  boolean active=false;
+  for(String name:List.of("previous-1.log","previous-2.log","latest.log")){
+   Path log=root.resolve("mc-client/logs").resolve(name);
+   ProsperoStorageRoot.noLinks(log);
+   if(!Files.isRegularFile(log,LinkOption.NOFOLLOW_LINKS))continue;
+   if(Files.size(log)>8*1024*1024)return null;
+   try(var reader=Files.newBufferedReader(log,StandardCharsets.UTF_8)){
+    String line;
+    while((line=reader.readLine())!=null){
+     if(line.startsWith("PS5_MAIN_SESSION ")){
+      active=line.equals(data[1]);tail.setLength(0);continue;
+     }
+     if(!active||line.length()>8192)continue;
+     String lower=line.toLowerCase(Locale.ROOT);
+     if(lower.contains("token")||lower.contains("authorization")||lower.contains("password")
+       ||lower.contains("[chat]")||lower.contains("setting user:")||lower.contains("session id")
+       ||lower.contains("access key")||lower.contains("device code"))continue;
+     if(tail.length()>512*1024)tail.delete(0,tail.indexOf("\n",128*1024)+1);
+     tail.append(line).append('\n');
+    }
+   }
+  }
+  return tail.isEmpty()?null:tail.toString();
+ }
  static Report read(Path root){
   try{
    Path path=file(root);ProsperoStorageRoot.noLinks(path);
