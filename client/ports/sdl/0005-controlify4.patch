@@ -1,0 +1,235 @@
+--- a/src/SDL_properties.c
++++ b/src/SDL_properties.c
+@@ -751,6 +751,21 @@
+     return true;  // keep iterating.
+ }
+
++static void SDLCALL CountPS5Property(void *userdata, SDL_PropertiesID props, const char *name)
++{
++    ++*(int *)userdata;
++}
++
++int SDL_GetNumProperties(SDL_PropertiesID props)
++{
++    int count = 0;
++    SDL_Properties *properties = NULL;
++    if (props && SDL_properties && SDL_FindInHashTable(SDL_properties, (const void *)(uintptr_t)props, (const void **)&properties)) {
++        SDL_EnumerateProperties(props, CountPS5Property, &count);
++    }
++    return count;
++}
++
+ bool SDL_EnumerateProperties(SDL_PropertiesID props, SDL_EnumeratePropertiesCallback callback, void *userdata)
+ {
+     SDL_Properties *properties = NULL;
+--- a/src/joystick/SDL_joystick.c
++++ b/src/joystick/SDL_joystick.c
+@@ -656,6 +656,17 @@
+     ++SDL_joysticks_locked;
+ }
+
++bool SDL_TryLockJoysticks(void)
++{
++    (void)SDL_AtomicIncRef(&SDL_joystick_lock_pending);
++    const bool acquired = SDL_joystick_lock && SDL_TryLockMutex(SDL_joystick_lock);
++    (void)SDL_AtomicDecRef(&SDL_joystick_lock_pending);
++    if (acquired) {
++        ++SDL_joysticks_locked;
++    }
++    return acquired;
++}
++
+ void SDL_UnlockJoysticks(void)
+ {
+     bool last_unlock = false;
+--- a/src/joystick/SDL_gamepad.c
++++ b/src/joystick/SDL_gamepad.c
+@@ -3734,14 +3734,24 @@
+ /**
+  *  Return whether a gamepad has a particular sensor.
+  */
++bool SDL_JoystickHasSensor(SDL_Joystick *joystick, SDL_SensorType type);
++
+ bool SDL_GamepadHasSensor(SDL_Gamepad *gamepad, SDL_SensorType type)
++{
++    SDL_LockJoysticks();
++    SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
++    const bool result = joystick ? SDL_JoystickHasSensor(joystick, type) : 0;
++    SDL_UnlockJoysticks();
++    return result;
++}
++
++bool SDL_JoystickHasSensor(SDL_Joystick *joystick, SDL_SensorType type)
+ {
+     bool result = false;
+
+     SDL_LockJoysticks();
+     {
+-        SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
+-        if (joystick) {
++        if (SDL_ObjectValid(joystick, SDL_OBJECT_TYPE_JOYSTICK)) {
+             int i;
+             for (i = 0; i < joystick->nsensors; ++i) {
+                 if (joystick->sensors[i].type == type) {
+@@ -3759,12 +3769,22 @@
+ /*
+  *  Set whether data reporting for a gamepad sensor is enabled
+  */
++bool SDL_SetJoystickSensorEnabled(SDL_Joystick *joystick, SDL_SensorType type, bool enabled);
++
+ bool SDL_SetGamepadSensorEnabled(SDL_Gamepad *gamepad, SDL_SensorType type, bool enabled)
++{
++    SDL_LockJoysticks();
++    SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
++    const bool result = joystick ? SDL_SetJoystickSensorEnabled(joystick, type, enabled) : 0;
++    SDL_UnlockJoysticks();
++    return result;
++}
++
++bool SDL_SetJoystickSensorEnabled(SDL_Joystick *joystick, SDL_SensorType type, bool enabled)
+ {
+     SDL_LockJoysticks();
+     {
+-        SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
+-        if (joystick) {
++        if (SDL_ObjectValid(joystick, SDL_OBJECT_TYPE_JOYSTICK)) {
+             int i;
+             for (i = 0; i < joystick->nsensors; ++i) {
+                 SDL_JoystickSensorInfo *sensor = &joystick->sensors[i];
+@@ -3836,14 +3856,24 @@
+ /*
+  *  Query whether sensor data reporting is enabled for a gamepad
+  */
++bool SDL_JoystickSensorEnabled(SDL_Joystick *joystick, SDL_SensorType type);
++
+ bool SDL_GamepadSensorEnabled(SDL_Gamepad *gamepad, SDL_SensorType type)
++{
++    SDL_LockJoysticks();
++    SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
++    const bool result = joystick ? SDL_JoystickSensorEnabled(joystick, type) : 0;
++    SDL_UnlockJoysticks();
++    return result;
++}
++
++bool SDL_JoystickSensorEnabled(SDL_Joystick *joystick, SDL_SensorType type)
+ {
+     bool result = false;
+
+     SDL_LockJoysticks();
+     {
+-        SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
+-        if (joystick) {
++        if (SDL_ObjectValid(joystick, SDL_OBJECT_TYPE_JOYSTICK)) {
+             int i;
+             for (i = 0; i < joystick->nsensors; ++i) {
+                 if (joystick->sensors[i].type == type) {
+@@ -3861,14 +3891,24 @@
+ /*
+  *  Get the data rate of a gamepad sensor.
+  */
++float SDL_GetJoystickSensorDataRate(SDL_Joystick *joystick, SDL_SensorType type);
++
+ float SDL_GetGamepadSensorDataRate(SDL_Gamepad *gamepad, SDL_SensorType type)
++{
++    SDL_LockJoysticks();
++    SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
++    const float result = joystick ? SDL_GetJoystickSensorDataRate(joystick, type) : 0;
++    SDL_UnlockJoysticks();
++    return result;
++}
++
++float SDL_GetJoystickSensorDataRate(SDL_Joystick *joystick, SDL_SensorType type)
+ {
+     float result = 0.0f;
+
+     SDL_LockJoysticks();
+     {
+-        SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
+-        if (joystick) {
++        if (SDL_ObjectValid(joystick, SDL_OBJECT_TYPE_JOYSTICK)) {
+             int i;
+             for (i = 0; i < joystick->nsensors; ++i) {
+                 SDL_JoystickSensorInfo *sensor = &joystick->sensors[i];
+@@ -3888,12 +3928,22 @@
+ /*
+  *  Get the current state of a gamepad sensor.
+  */
++bool SDL_GetJoystickSensorData(SDL_Joystick *joystick, SDL_SensorType type, float *data, int num_values);
++
+ bool SDL_GetGamepadSensorData(SDL_Gamepad *gamepad, SDL_SensorType type, float *data, int num_values)
++{
++    SDL_LockJoysticks();
++    SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
++    const bool result = joystick ? SDL_GetJoystickSensorData(joystick, type, data, num_values) : 0;
++    SDL_UnlockJoysticks();
++    return result;
++}
++
++bool SDL_GetJoystickSensorData(SDL_Joystick *joystick, SDL_SensorType type, float *data, int num_values)
+ {
+     SDL_LockJoysticks();
+     {
+-        SDL_Joystick *joystick = SDL_GetGamepadJoystick(gamepad);
+-        if (joystick) {
++        if (SDL_ObjectValid(joystick, SDL_OBJECT_TYPE_JOYSTICK)) {
+             int i;
+             for (i = 0; i < joystick->nsensors; ++i) {
+                 SDL_JoystickSensorInfo *sensor = &joystick->sensors[i];
+@@ -3909,6 +3959,17 @@
+     }
+     SDL_UnlockJoysticks();
+
++    return SDL_Unsupported();
++}
++
++// The PS5 pad driver exposes a touchpad but no capacitive button sensors.
++bool SDL_GamepadHasCapSense(SDL_Gamepad *gamepad, int type)
++{
++    return false;
++}
++
++bool SDL_GetGamepadCapSense(SDL_Gamepad *gamepad, int type)
++{
+     return SDL_Unsupported();
+ }
+
+--- a/src/audio/SDL_sysaudio.h
++++ b/src/audio/SDL_sysaudio.h
+@@ -278,6 +278,7 @@
+
+ struct SDL_AudioDevice
+ {
++    SDL_PropertiesID ps5_props;
+     // A mutex for locking access to this struct
+     SDL_Mutex *lock;
+
+--- a/src/audio/SDL_audio.c
++++ b/src/audio/SDL_audio.c
+@@ -576,6 +576,20 @@
+ }
+
+ // this must not be called while `device` is still in a device list, or while a device's audio thread is still running.
++SDL_PropertiesID SDL_GetAudioDeviceProperties(SDL_AudioDeviceID devid)
++{
++    SDL_AudioDevice *device = ObtainPhysicalAudioDevice(devid);
++    if (!device) {
++        return 0;
++    }
++    if (!device->ps5_props) {
++        device->ps5_props = SDL_CreateProperties();
++    }
++    const SDL_PropertiesID props = device->ps5_props;
++    ReleaseAudioDevice(device);
++    return props;
++}
++
+ static void DestroyPhysicalAudioDevice(SDL_AudioDevice *device)
+ {
+     if (!device) {
+@@ -599,5 +613,6 @@
+     SDL_free(device->work_buffer);
+     SDL_free(device->chmap);
+     SDL_free(device->name);
++    SDL_DestroyProperties(device->ps5_props);
+     SDL_free(device);
+ }
