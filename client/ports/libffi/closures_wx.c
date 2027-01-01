@@ -61,9 +61,54 @@ static int reserve_release(void*base){
 struct Header {uint64_t magic;size_t length;int prepared;};
 extern ffi_status ps5ffi_prep_closure_loc_impl(ffi_closure*,ffi_cif*,void(*)(ffi_cif*,void*,void**,void*),void*,void*);
 static struct Header* header(void*p){return (struct Header*)((char*)p-OFFSET);}
+#ifdef PROSPERO_STATIC_CALLBACKS
+/* The pinned x86-64 libffi Unix64 entry takes a closure in r10. The SSE
+ * entry saves both floating-point and integer arguments. Each linked entry
+ * has a separate, non-executable metadata slot. No instructions are patched. */
+#if !defined(__x86_64__) || PROSPERO_FFI_RESERVE_COUNT != 512
+#error Static callbacks require the 512-slot x86-64 provider
+#endif
+typedef union { ffi_closure closure; unsigned char storage[64]; } CallbackSlot;
+_Static_assert(sizeof(CallbackSlot)==64 && offsetof(ffi_closure,cif)==32,"Unexpected closure layout");
+static CallbackSlot slots[512] __asm__("pc_callback_data") __attribute__((used,aligned(64)));
+static _Atomic unsigned slot_state[512];
+extern const unsigned char entries[] __asm__("pc_callback_entries");
+#ifdef __APPLE__
+#define PC_DISPATCH "_ffi_closure_unix64_sse"
+#else
+#define PC_DISPATCH "ffi_closure_unix64_sse"
+#endif
+__asm__(".text\n.p2align 4\npc_callback_entries:\n"
+        ".set pc_slot_offset,0\n.rept 512\n"
+        "endbr64\n"
+        "leaq pc_callback_data+pc_slot_offset(%rip),%r10\n"
+        "jmp " PC_DISPATCH "\n"
+        ".set pc_slot_offset,pc_slot_offset+64\n.endr\n");
+static int slot_index(const void *p){
+ uintptr_t offset=(uintptr_t)p-(uintptr_t)slots;
+ return offset<sizeof(slots)&&offset%sizeof(CallbackSlot)==0?(int)(offset/sizeof(CallbackSlot)):-1;
+}
+static void *slot_code(int i){return (void*)(entries+16*i);}
+static void *slot_alloc(void **code){
+ for(int i=0;i<512;i++){
+  unsigned available=0;
+  if(atomic_compare_exchange_strong_explicit(&slot_state[i],&available,1,memory_order_acq_rel,memory_order_relaxed)){
+   *code=slot_code(i);
+   return &slots[i].closure;
+  }
+ }
+ return NULL;
+}
+#endif
 void* ffi_closure_alloc(size_t size,void**code){
  if(!code){errno=EINVAL;return NULL;}*code=NULL;
  long page=sysconf(_SC_PAGESIZE);if(page<=(long)OFFSET||size==0||size>(size_t)page-OFFSET){errno=EINVAL;return NULL;}
+#ifdef PROSPERO_STATIC_CALLBACKS
+ if(size==sizeof(ffi_closure)){
+  void *slot=slot_alloc(code);
+  if(slot)return slot;
+ }
+#endif
  void*base=mmap(NULL,(size_t)page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);if(base==MAP_FAILED){
   int error=errno;
 #if PROSPERO_FFI_RESERVE_COUNT > 0
@@ -73,12 +118,27 @@ void* ffi_closure_alloc(size_t size,void**code){
  }
  struct Header*h=base;h->magic=MAGIC;h->length=(size_t)page;h->prepared=0;void*p=(char*)base+OFFSET;*code=p;return p;
 }
-void ffi_closure_free(void*p){if(!p)return;struct Header*h=header(p);if(h->magic!=MAGIC)return;
+void ffi_closure_free(void*p){if(!p)return;
+#ifdef PROSPERO_STATIC_CALLBACKS
+ int i=slot_index(p);
+ if(i>=0){
+  memset(&slots[i],0,sizeof(slots[i]));
+  atomic_store_explicit(&slot_state[i],0,memory_order_release);
+  return;
+ }
+#endif
+ struct Header*h=header(p);if(h->magic!=MAGIC)return;
 #if PROSPERO_FFI_RESERVE_COUNT > 0
  if(reserve_release(h))return;
 #endif
  (void)munmap(h,h->length);}
-void* ffi_data_to_code_pointer(void*p){return p;}
+void* ffi_data_to_code_pointer(void*p){
+#ifdef PROSPERO_STATIC_CALLBACKS
+ int i=slot_index(p);
+ if(i>=0)return slot_code(i);
+#endif
+ return p;
+}
 int ffi_tramp_is_present(void*p){(void)p;return 0;}
 // Only record the failing stage and numeric status, never callback addresses.
 static ffi_status preparation_failure(const char *stage,ffi_status status,int error){
@@ -89,6 +149,22 @@ static ffi_status preparation_failure(const char *stage,ffi_status status,int er
  return status;
 }
 ffi_status ffi_prep_closure_loc(ffi_closure*c,ffi_cif*cif,void(*fun)(ffi_cif*,void*,void**,void*),void*data,void*code){
+#ifdef PROSPERO_STATIC_CALLBACKS
+ int i=slot_index(c);
+ if(i>=0){
+  if(!cif||!fun||code!=slot_code(i)||atomic_load_explicit(&slot_state[i],memory_order_acquire)!=1)
+   return preparation_failure("static-state",FFI_BAD_TYPEDEF,0);
+  // Let libffi validate the ABI and populate its native fields. Its generated
+  // trampoline stays in data memory and is never executed.
+  ffi_status status=ps5ffi_prep_closure_loc_impl(c,cif,fun,data,code);
+  if(status!=FFI_OK)return preparation_failure("static-abi",status,0);
+  atomic_store_explicit(&slot_state[i],2,memory_order_release);
+  static atomic_flag announced=ATOMIC_FLAG_INIT;
+  if(!atomic_flag_test_and_set_explicit(&announced,memory_order_relaxed))
+   fprintf(stderr,"PS5_LIBFFI static callback ready capacity=512\n");
+  return FFI_OK;
+ }
+#endif
  if(!c||!cif||!fun||code!=(void*)c)return preparation_failure("arguments",FFI_BAD_TYPEDEF,errno);
  struct Header*h=header(c);if(h->magic!=MAGIC||h->prepared)return preparation_failure("state",FFI_BAD_TYPEDEF,errno);
  ffi_status result=ps5ffi_prep_closure_loc_impl(c,cif,fun,data,code);if(result!=FFI_OK)return preparation_failure("abi",result,errno);

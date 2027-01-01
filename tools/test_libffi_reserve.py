@@ -66,6 +66,16 @@ def main():
     # The64 preallocated pages intentionally remain owned until process exit.
     for mode in (['--partial-prime'], []):
         subprocess.run([str(binary), *mode], env=dict(os.environ, ASAN_OPTIONS='detect_leaks=0'), check=True)
+    if args.reserve_count == 512:
+        static_obj, static_test = check / 'static.o', check / 'static-test'
+        # libffi function pointers have dynamically selected C signatures.
+        static_flags = [*flags, '-fno-sanitize=function']
+        subprocess.run([cc, *static_flags, '-DPROSPERO_STATIC_CALLBACKS=1',
+                        '-Dmmap=test_mmap', '-Dmprotect=test_mprotect', '-c',
+                        str(port / 'closures_wx.c'), '-o', str(static_obj)], check=True)
+        subprocess.run([cc, *static_flags, str(port / 'test_static.c'), str(static_obj),
+                        str(archive), '-o', str(static_test)], check=True)
+        subprocess.run([str(static_test)], env=dict(os.environ, ASAN_OPTIONS='detect_leaks=0'), check=True)
     sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
     (work / 'audit.json').write_text(json.dumps({'source_commit': pin['commit'], 'adapter_sha256': sha(port / 'closures_wx.c'),
         'fixture_sha256': sha(port / 'test_reserve.c'), 'original_archive_sha256': sha(target / '.libs/libffi.a'),

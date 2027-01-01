@@ -1,0 +1,9 @@
+# Build 352 · Prelinked libffi callbacks
+
+PPSA99874 01.000.352 private test candidate. Package SHA-256 `673187e2bb5642ee7246db5c37b6c2ff2c7cc09bf2d4f5327c028d2864c80564`. Runtime, driver and publisher inputs follow [351](client351-transfer-progress.md). Rebuilt the LWJGL 3.3.3 provider against the existing pinned libffi with `--static-callbacks`. The 3.4.3 provider is unchanged.
+
+[Issue 35](https://github.com/mateo-cogeanu/ProsperoCraft/issues/35) includes failures during GLFW error and framebuffer callback preparation. Build 349 logs show reserve use under allocation pressure, but cannot distinguish a protection failure from a bad ABI or state. LWJGL 3.3.3 selects its mapped closure registry when the function and data addresses differ. The new provider uses 512 linked Unix64 entry points with separate writable metadata. Other sizes and overflow retain the existing allocation path.
+
+The x86-64 libffi test denied new mappings after reserve priming and rejected permission changes. The overflow control failed preparation at the protection step. The linked entries ran both GLFW signatures and 3,200 mixed-argument calls across 16 threads with no permission changes. The original reserve suite passed. The ELF audit checked every entry against its metadata address and handler and verified separate RX and RW segments. Package, menu and 14 native checks passed. An initial launcher worker timeout cleared on a separate rerun of all 21 default checks. Both 349 and 351 overlays reconstructed all 1,064 files.
+
+Physical PS5 checks pending. On firmware 14.42 try Vanilla and default Fabric 1.21.11 and 1.21.1 from cold starts. Check menu, controls, world entry and exit. Check Fabric 26.3 Controlify and shaders separately. Look for `PS5_LIBFFI static callback ready` and any `prepare failed stage=` in native stderr. Confirmation from the affected system remains necessary.

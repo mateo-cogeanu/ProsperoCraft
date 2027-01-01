@@ -171,6 +171,11 @@ def build_native(args, pin, jdk, cache, work, *, port=PORT):
                   '-I' + str(headers), '-I' + str(headers / 'freebsd'), '-DHAS_FFI_UNIX64=1',
                   '-DPROSPERO_FFI_RESERVE_COUNT=' + str(args.closure_reserve_count)]
     major = getattr(args, 'runtime_major', 25)
+    static_callbacks = getattr(args, 'static_callbacks', False)
+    if static_callbacks:
+        if args.host or group != 'lwjgl333' or args.closure_reserve_count != 512:
+            raise ValueError('Static callbacks require the matched PS5 333 provider and 512 slots')
+        flags.append('-DPROSPERO_STATIC_CALLBACKS=1')
     guard = work / 'jni-generation-check.h'
     guard.write_text('#include <jni.h>\n_Static_assert(sizeof(struct JNINativeInterface_) == ' +
                      str({17:234, 21:235, 25:236}[major]) + ' * sizeof(void*), "JNI generation mismatch");\n')
@@ -204,6 +209,7 @@ def build_native(args, pin, jdk, cache, work, *, port=PORT):
              'residentGroup': pin['residentGroup'], 'symbolPrefixRequired': pin['symbolPrefix'],
              'jniRuntimeMajor': getattr(args, 'runtime_major', 25),
              'jniHeadersSha256': {str(f.relative_to(headers)): sha(f) for f in (headers / 'jni.h', headers / 'freebsd/jni_md.h')} if not args.host else {str(f.relative_to(jdk)): sha(f) for f in (jdk / 'include').rglob('jni*.h')},
+             'staticCallbacks': static_callbacks,
              'closureReserveCount': 0 if args.host else args.closure_reserve_count,
              'hostSanitizers': 'UBSan except generic C ABI JNI function-pointer casts' if args.host else None,
              'scope': 'Genuine' + group.removeprefix('lwjgl') + ' core/callback/GL/STB; shares existing compatible libffi/provider C APIs; no343 replacement',
@@ -227,6 +233,7 @@ def main():
     parser.add_argument('--lld')
     parser.add_argument('--part', choices=('java', 'native', 'all'), default='all')
     parser.add_argument('--host', action='store_true')
+    parser.add_argument('--static-callbacks', action='store_true')
     parser.add_argument('--closure-reserve-count', type=int, choices=(64, 512), default=64)
     parser.add_argument('--fetch-deps', action='store_true')
     args = parser.parse_args()
