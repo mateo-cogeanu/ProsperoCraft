@@ -78,7 +78,7 @@ final class ProsperoFabric {
   return "1.21.1".equals(version)||"1.21.11".equals(version);
  }
  static void configure(java.net.URLClassLoader loader,Path game,String version){
-  if(("01.000.347".equals(ProsperoBuild.VERSION)||"01.000.348".equals(ProsperoBuild.VERSION)||"01.000.349".equals(ProsperoBuild.VERSION))&&sixWorkerTrial(version))
+  if(("01.000.347".equals(ProsperoBuild.VERSION)||"01.000.348".equals(ProsperoBuild.VERSION)||"01.000.349".equals(ProsperoBuild.VERSION)||"01.000.350".equals(ProsperoBuild.VERSION))&&sixWorkerTrial(version))
    System.setProperty("max.bg.threads","6");
   // Knot discovers the game from java.class.path. Preserve PS5 dependency overlays
   // ahead of publisher libraries while its own standard Mixin loader owns the game.

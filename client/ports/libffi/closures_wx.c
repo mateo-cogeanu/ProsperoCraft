@@ -80,11 +80,19 @@ void ffi_closure_free(void*p){if(!p)return;struct Header*h=header(p);if(h->magic
  (void)munmap(h,h->length);}
 void* ffi_data_to_code_pointer(void*p){return p;}
 int ffi_tramp_is_present(void*p){(void)p;return 0;}
+// Only record the failing stage and numeric status, never callback addresses.
+static ffi_status preparation_failure(const char *stage,ffi_status status,int error){
+ static _Atomic unsigned reports;
+ if(atomic_fetch_add_explicit(&reports,1,memory_order_relaxed)<8)
+  fprintf(stderr,"PS5_LIBFFI prepare failed stage=%s status=%d errno=%d\n",stage,(int)status,error);
+ errno=error;
+ return status;
+}
 ffi_status ffi_prep_closure_loc(ffi_closure*c,ffi_cif*cif,void(*fun)(ffi_cif*,void*,void**,void*),void*data,void*code){
- if(!c||!cif||!fun||code!=(void*)c)return FFI_BAD_TYPEDEF;
- struct Header*h=header(c);if(h->magic!=MAGIC||h->prepared)return FFI_BAD_TYPEDEF;
- ffi_status result=ps5ffi_prep_closure_loc_impl(c,cif,fun,data,code);if(result!=FFI_OK)return result;
+ if(!c||!cif||!fun||code!=(void*)c)return preparation_failure("arguments",FFI_BAD_TYPEDEF,errno);
+ struct Header*h=header(c);if(h->magic!=MAGIC||h->prepared)return preparation_failure("state",FFI_BAD_TYPEDEF,errno);
+ ffi_status result=ps5ffi_prep_closure_loc_impl(c,cif,fun,data,code);if(result!=FFI_OK)return preparation_failure("abi",result,errno);
  h->prepared=1;__builtin___clear_cache((char*)c,(char*)c+sizeof(*c));
- if(mprotect(h,h->length,PROT_READ|PROT_EXEC)!=0){h->prepared=0;return FFI_BAD_TYPEDEF;}
+ if(mprotect(h,h->length,PROT_READ|PROT_EXEC)!=0){h->prepared=0;return preparation_failure("protect",FFI_BAD_TYPEDEF,errno);}
  return FFI_OK;
 }

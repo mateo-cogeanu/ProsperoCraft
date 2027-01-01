@@ -48,6 +48,10 @@ final class ProsperoWeb implements AutoCloseable {
   status=new Status("Discovering local addresses",List.of(),server.getLocalPort());
   thread=new Thread(this::serve,"ProsperoCraft local manager");thread.setDaemon(true);thread.start();
  }
+ private String refreshCookie(){
+  expires=clock.getAsLong()+SESSION_MS;
+  return "Set-Cookie: prospero="+session+"; HttpOnly; SameSite=Strict; Path=/; Max-Age="+SESSION_MS/1000+"\r\n";
+ }
  String pairing(){renewPairing();return pairing;}
  private synchronized void renewPairing(){if(!closed&&clock.getAsLong()>=pairingExpires){pairingExpires=clock.getAsLong()+PAIRING_MS;pairing=shortCode();}}
  Status status(){return status;}
@@ -109,7 +113,7 @@ final class ProsperoWeb implements AutoCloseable {
    if(method.equals("POST")&&path.equals("/pair")){
     require(length==0,400,"Unexpected pairing body");long now=clock.getAsLong();if(now-attemptWindow>=60_000){attemptWindow=now;attempts=0;}require(++attempts<=5,429,"Too many attempts. Wait one minute");
     require(now<pairingExpires,401,"Pairing code expired. Use the new code on your PS5");String supplied=normalizeCode(headers.getOrDefault("x-pair-code",""));require(!closed&&!supplied.isEmpty()&&MessageDigest.isEqual(normalizeCode(pairing).getBytes(StandardCharsets.US_ASCII),supplied.getBytes(StandardCharsets.US_ASCII)),401,"Pairing code did not match");
-    session=secret();expires=now+SESSION_MS;cookie="Set-Cookie: prospero="+session+"; HttpOnly; SameSite=Strict; Path=/; Max-Age=900\r\n";
+    session=secret();cookie=refreshCookie();
     respond(out,200,"application/json","{}",cookie);return;
    }
    boolean authorized=false;for(String part:headers.getOrDefault("cookie","").split(";"))if(part.strip().equals("prospero="+session)&&!session.isEmpty())authorized=true;
@@ -164,14 +168,20 @@ final class ProsperoWeb implements AutoCloseable {
        while(left>0){require(!closed&&clock.getAsLong()<until,408,"Upload timed out");int count=in.read(buffer,0,(int)Math.min(buffer.length,left));if(count<0)throw new Refused(400,"Upload interrupted");require(!closed&&clock.getAsLong()<until,408,"Upload timed out");file.write(buffer,0,count);left-=count;}
       }
       require(!closed,409,"Service stopped; upload cancelled");require(clock.getAsLong()<until,408,"Upload timed out");
-      if(worlds)ProsperoWorldImport.install(staging,target,()->!closed&&clock.getAsLong()<until);
+      if(worlds){
+       // A fully received ZIP gets a separate, bounded validation/extraction window.
+       long unpackUntil=clock.getAsLong()+uploadMillis(length);
+       ProsperoWorldImport.install(staging,target,()->!closed&&clock.getAsLong()<unpackUntil);
+      }
       else{inspect(staging,kind);noLink(target);require(!closed,409,"Service stopped; upload cancelled");require(!Files.exists(target,LinkOption.NOFOLLOW_LINKS),409,"Filename already exists");
       // No replacement flag: a racing existing filename is never overwritten.
       Files.move(staging,target);}
       changed=true;
+      // Only a completed, authorized PUT can renew the paired session. Polls never extend it.
+      if(!closed&&!session.isEmpty())cookie=refreshCookie();
      }finally{Files.deleteIfExists(staging);}
     }
-    respond(out,200,"application/json","{\"result\":\"Saved. Refresh the installed list. Compatibility is not established by upload.\"}","");
+    respond(out,200,"application/json","{\"result\":\"Saved. Refresh the installed list. Compatibility is not established by upload.\"}",cookie);
    }finally{if(entered)owner.end(changed);}
   }catch(Refused denied){respond(out,denied.status,"application/json",new Gson().toJson(Map.of("error",denied.getMessage())),"");}
   catch(SocketTimeoutException timeout){respond(out,408,"application/json","{\"error\":\"Transfer stopped responding. Retry the upload.\"}","");}

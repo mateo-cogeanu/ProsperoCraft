@@ -147,6 +147,30 @@ public class WebCheck {
   addresses.set(List.of());clock.addAndGet(4000);request(web,"GET","/",auth,new byte[0]);Thread.sleep(1100);ok(web.status().addresses().isEmpty());web.close();ok(web.stopped());
   var full=new ProsperoWeb(lib,owner,0,()->List.of("127.0.0.1"),clock::get,p->new OutputStream(){public void write(int b)throws IOException{throw new IOException("No space left on device");}});waitReady(full);
   var fullPair=request(full,"POST","/pair","X-Pair-Code: "+full.pairing()+"\r\n",new byte[0]);var fullReply=request(full,"PUT",base+"mods/full.jar","Cookie: "+fullPair.cookie+"\r\n",zip("fabric.mod.json"));ok(fullReply.code==500&&fullReply.body.contains("Storage is full"));ok(!owner.busy&&!Files.exists(lib.game(item).resolve("mods/full.jar")));try(var paths=Files.walk(lib.game(item))){ok(paths.noneMatch(p->p.toString().endsWith(".part")));}full.close();ok(full.stopped());
+  // A slow world upload crosses both pairing/session deadlines. Allow extraction to
+  // finish beyond the original upload deadline, then list the save without pairing again.
+  var elapsed=new AtomicLong(clock.get());
+  var unpacking=new AtomicBoolean();
+  var largeWorld=new ProsperoWeb(lib,owner,0,()->List.of("127.0.0.1"),
+    ()->unpacking.get()?elapsed.getAndAdd(100):elapsed.get(),
+    p->new FilterOutputStream(Files.newOutputStream(p)){
+     public void close()throws IOException{
+      super.close();elapsed.addAndGet(ProsperoWeb.UPLOAD_MS-250);unpacking.set(true);
+     }
+    });
+  waitReady(largeWorld);
+  String initialCode=largeWorld.pairing();
+  var login=request(largeWorld,"POST","/pair","X-Pair-Code: "+initialCode+"\r\n",new byte[0]);
+  String worldCookie="Cookie: "+login.cookie+"\r\n";
+  var imported=request(largeWorld,"PUT",worlds+"LongUpload.zip",worldCookie,world(""));
+  unpacking.set(false);
+  ok(imported.code==200&&imported.cookie.equals(login.cookie)&&!imported.cookie.isEmpty());
+  ok(elapsed.get()>clock.get()+ProsperoWeb.UPLOAD_MS&&!largeWorld.pairing().equals(initialCode));
+  var listing=request(largeWorld,"GET",worlds+"list",worldCookie,new byte[0]);
+  ok(listing.code==200&&listing.body.contains("LongUpload"));
+  elapsed.addAndGet(ProsperoWeb.SESSION_MS+1);
+  ok(request(largeWorld,"GET",worlds+"list",worldCookie,new byte[0]).code==401);
+  largeWorld.close();
   // Inject elapsed time at the real streaming sink, without waiting minutes.
   var firstWrite=new AtomicBoolean();var expireTransfer=new AtomicBoolean();
   var slow=new ProsperoWeb(lib,owner,0,()->List.of("127.0.0.1"),clock::get,p->{var file=Files.newOutputStream(p);return new FilterOutputStream(file){public void write(byte[] b,int off,int len)throws IOException{ok(len<=65536);if(firstWrite.compareAndSet(false,true))clock.addAndGet(expireTransfer.get()?ProsperoWeb.UPLOAD_MS+1:180_000);out.write(b,off,len);}};});waitReady(slow);
