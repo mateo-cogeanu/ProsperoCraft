@@ -30,6 +30,74 @@ final class ProsperoWeb implements AutoCloseable {
  interface Addresses {List<String> get()throws Exception;}
  interface UploadSink {OutputStream open(Path staging)throws IOException;}
  private final UploadSink sink;
+ record Transfer(String name,String phase,long done,long total,long rate,long sampled){
+  int permille(){return total<=0?0:(int)Math.min(999,done*1000/total);}
+  String amount(){return total==0?"Checking save files":size(done)+" / "+size(total);}
+  private static String size(long n){
+   return n>=1073741824L?String.format(Locale.ROOT,"%.2f GiB",n/1073741824.0):
+     n>=1048576?String.format(Locale.ROOT,"%.1f MiB",n/1048576.0):((n+1023)/1024)+" KiB";
+  }
+  String timing(){
+   if(total==0)return "Please keep this screen open";
+   if(System.nanoTime()-sampled>4_000_000_000L)return "Waiting for data";
+   if(rate<=0)return "Estimating time remaining";
+   long seconds=Math.max(1,(total-done+rate-1)/rate);
+   String eta=seconds>=3600?seconds/3600+"h "+seconds/60%60+"m":seconds>=60?seconds/60+"m "+seconds%60+"s":seconds+"s";
+   return size(rate)+"/s  ·  "+eta+" left";
+  }
+ }
+ private volatile Transfer transfer;
+ Transfer transfer(){return transfer;}
+ // The manager has one worker. Stream bounded, newline-delimited updates on the
+ // original PUT so extraction doesn't need a second request or a polling thread.
+ private final class Meter {
+  final OutputStream out;
+  String name,phase="";
+  long last,bytes,rate;
+  boolean streaming;
+  int lastPercent=-1;
+  Meter(OutputStream out){this.out=out;}
+  void stream(long budget)throws IOException{
+   streaming=true;
+   // Keep the browser cookie through extraction. The server still enforces the
+   // original deadline until install succeeds and renews the session.
+   String header="HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n"
+    +"Set-Cookie: prospero="+session+"; HttpOnly; SameSite=Strict; Path=/; Max-Age="+((budget+SESSION_MS)/1000)+"\r\n\r\n";
+   out.write(header.getBytes(StandardCharsets.US_ASCII));
+   emit("{\"phase\":\"checking\"}");
+  }
+  void emit(String line)throws IOException{
+   out.write((line+"\n").getBytes(StandardCharsets.UTF_8));out.flush();
+  }
+  void sample(String next,long done,long total)throws IOException{
+   long now=System.nanoTime();
+   boolean start=!phase.equals(next);
+   if(start){phase=next;last=now;bytes=done;rate=0;}
+   else{
+    long elapsed=now-last;
+    if(elapsed<150_000_000L&&done<total)return;
+    if(elapsed>=150_000_000L){
+     long instant=(long)((done-bytes)*1e9/elapsed);
+     rate=rate==0?instant:(rate*3+instant)/4;
+     bytes=done;last=now;
+    }
+   }
+   Transfer t=new Transfer(name,phase,done,total,rate,now);
+   transfer=t;
+   if(streaming){
+    int percent=t.permille()/10;
+    if(total==0)emit("{\"phase\":\"verifying\"}");
+    else if(percent!=lastPercent||done==total){
+     lastPercent=percent;
+     emit("{\"phase\":\"extracting\",\"done\":"+done+",\"total\":"+total+"}");
+    }
+   }
+  }
+  void finish(int code,String body,String cookie)throws IOException{
+   if(streaming)emit(body);
+   else respond(out,code,"application/json",body,cookie);
+  }
+ }
  record Status(String state,List<String> addresses,int port){}
  private final ProsperoLibrary library;private final Owner owner;private final Addresses discovery;
  private final LongSupplier clock;private final SecureRandom random=new SecureRandom();
@@ -91,6 +159,7 @@ final class ProsperoWeb implements AutoCloseable {
  }
  private void handle(Socket socket)throws IOException {
   var in=new BufferedInputStream(socket.getInputStream(),8192);var out=socket.getOutputStream();String cookie="";
+  Meter meter=new Meter(out);
   try{
    long deadline=clock.getAsLong()+5000;String[] request=line(in,2048,deadline).split(" ",-1);require(request.length==3&&request[2].equals("HTTP/1.1"),400,"HTTP/1.1 required");
    String method=request[0],path=request[1];
@@ -164,14 +233,18 @@ final class ProsperoWeb implements AutoCloseable {
      try{
       // Capacity query is unsupported on the console; ENOSPC/quota write errors are authoritative.
       byte[] buffer=new byte[65536];long left=length,until=clock.getAsLong()+uploadMillis(length);socket.setSoTimeout(UPLOAD_IDLE_MS);
+      meter.name=name;meter.sample("Uploading",0,length);
       try(var file=sink.open(staging)){
-       while(left>0){require(!closed&&clock.getAsLong()<until,408,"Upload timed out");int count=in.read(buffer,0,(int)Math.min(buffer.length,left));if(count<0)throw new Refused(400,"Upload interrupted");require(!closed&&clock.getAsLong()<until,408,"Upload timed out");file.write(buffer,0,count);left-=count;}
+       while(left>0){require(!closed&&clock.getAsLong()<until,408,"Upload timed out");int count=in.read(buffer,0,(int)Math.min(buffer.length,left));if(count<0)throw new Refused(400,"Upload interrupted");require(!closed&&clock.getAsLong()<until,408,"Upload timed out");file.write(buffer,0,count);left-=count;meter.sample("Uploading",length-left,length);}
       }
       require(!closed,409,"Service stopped; upload cancelled");require(clock.getAsLong()<until,408,"Upload timed out");
       if(worlds){
        // A fully received ZIP gets a separate, bounded validation/extraction window.
        long unpackUntil=clock.getAsLong()+uploadMillis(length);
-       ProsperoWorldImport.install(staging,target,()->!closed&&clock.getAsLong()<unpackUntil);
+       meter.sample("Checking archive",0,0);
+       if("1".equals(headers.get("x-world-progress")))meter.stream(uploadMillis(length));
+       ProsperoWorldImport.install(staging,target,()->!closed&&clock.getAsLong()<unpackUntil,
+        (done,total)->meter.sample(total==0?"Verifying world":"Extracting world",done,total));
       }
       else{inspect(staging,kind);noLink(target);require(!closed,409,"Service stopped; upload cancelled");require(!Files.exists(target,LinkOption.NOFOLLOW_LINKS),409,"Filename already exists");
       // No replacement flag: a racing existing filename is never overwritten.
@@ -181,11 +254,11 @@ final class ProsperoWeb implements AutoCloseable {
       if(!closed&&!session.isEmpty())cookie=refreshCookie();
      }finally{Files.deleteIfExists(staging);}
     }
-    respond(out,200,"application/json","{\"result\":\"Saved. Refresh the installed list. Compatibility is not established by upload.\"}",cookie);
-   }finally{if(entered)owner.end(changed);}
-  }catch(Refused denied){respond(out,denied.status,"application/json",new Gson().toJson(Map.of("error",denied.getMessage())),"");}
-  catch(SocketTimeoutException timeout){respond(out,408,"application/json","{\"error\":\"Transfer stopped responding. Retry the upload.\"}","");}
-  catch(Exception failure){String code=failure instanceof IOException io?ProsperoStorage.code(io):"IO";respond(out,500,"application/json",new Gson().toJson(Map.of("error",Set.of("ENOSPC","QUOTA").contains(code)?"Storage is full. The upload was not installed.":"Operation unavailable. Check storage and retry; existing files are preserved.")),"");}finally{
+    meter.finish(200,"{\"result\":\"Saved. Refresh the installed list. Compatibility is not established by upload.\"}",cookie);
+   }finally{transfer=null;if(entered)owner.end(changed);}
+  }catch(Refused denied){meter.finish(denied.status,new Gson().toJson(Map.of("error",denied.getMessage())),"");}
+  catch(SocketTimeoutException timeout){meter.finish(408,"{\"error\":\"Transfer stopped responding. Retry the upload.\"}","");}
+  catch(Exception failure){String code=failure instanceof IOException io?ProsperoStorage.code(io):"IO";meter.finish(500,new Gson().toJson(Map.of("error",Set.of("ENOSPC","QUOTA").contains(code)?"Storage is full. The upload was not installed.":"Operation unavailable. Check storage and retry; existing files are preserved.")),"");}finally{
    // Deliver an early refusal before closing a socket with an unread upload body.
    // Discard only a small bounded tail; never allocate/read the advertised body.
    try{socket.shutdownOutput();socket.setSoTimeout(100);byte[] discard=new byte[4096];long until=System.nanoTime()+200_000_000L;int left=65536;while(left>0&&System.nanoTime()<until){int n=in.read(discard,0,Math.min(left,discard.length));if(n<0)break;left-=n;}}catch(IOException ignored){}

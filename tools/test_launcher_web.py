@@ -94,6 +94,20 @@ public class WebCheck {
    ok(request(web,"PUT",worlds+"Bad.zip",auth,bad).code==400);
    ok(!Files.exists(saves.resolve("Bad"))&&!owner.busy);
   }
+  String progressAuth=auth+"X-World-Progress: 1\r\n";
+  var events=request(web,"PUT",worlds+"Streamed.zip",progressAuth,world("Folder/"));
+  ok(events.code==200&&!events.cookie.isEmpty());
+  var lines=events.body.lines().map(l->JsonParser.parseString(l).getAsJsonObject()).toList();
+  ok(lines.getFirst().get("phase").getAsString().equals("checking"));
+  ok(lines.get(1).get("phase").getAsString().equals("extracting")&&lines.get(1).get("done").getAsLong()==0);
+  var lastBytes=lines.get(lines.size()-3);
+  ok(lastBytes.get("done").getAsLong()==lastBytes.get("total").getAsLong());
+  ok(lines.get(lines.size()-2).get("phase").getAsString().equals("verifying"));
+  ok(lines.getLast().has("result")&&web.transfer()==null);
+  var rejected=request(web,"PUT",worlds+"Broken.zip",progressAuth,damaged);
+  ok(rejected.body.contains("\"error\"")&&!rejected.body.contains("\"result\"")&&!Files.exists(saves.resolve("Broken")));
+  var sample=new ProsperoWeb.Transfer("test.zip","Uploading",1048576,3145728,1048576,System.nanoTime());
+  ok(sample.permille()==333&&sample.timing().contains("1.0 MiB/s")&&sample.timing().endsWith("2s left"));
   Path staged=Files.write(root.resolve("cancel.zip"),world(""));
   var steps=new AtomicInteger();
   try{ProsperoWorldImport.install(staged,saves.resolve("Abort"),()->steps.incrementAndGet()<9);throw new AssertionError();}

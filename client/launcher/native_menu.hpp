@@ -347,8 +347,28 @@ inline void compose_content(Canvas& c) noexcept {
   else{action(c,760,535+slide,520,"MODS",row==2);action(c,1320,535+slide,520,"SHADERS",row==3);}action(c,760,630+slide,520,"RESOURCE PACKS",row==4);action(c,1320,630+slide,520,"DUPLICATE INSTANCE",row==7);action(c,760,820+slide,520,"DONE",row==5,true);action(c,1320,820+slide,520,"DELETE INSTANCE",row==6);action(c,760,725+slide,1080,"BROWSER UPLOADS",row==8);}
  }else if(page==15){
   label(c,70,185,"Browser management",54);title(c,75,265,fields[16].data(),30,1700);
-  label(c,75,345,fields[107].data(),30,0xa9eab6);
-  if(fields[108][0]){
+  const bool transferring=fields[102][0]=='@';
+  if(transferring){
+   const int progress=std::clamp(number(109),-1,1000);
+   c.rounded(170,348,1580,422,32,ink(0x10221c));
+   label(c,236,399,fields[107].data(),46,0xb6f2be);
+   title(c,236,474,fields[108].data(),30,1420,0xeaf0e8);
+   if(progress>=0){
+    char percent[16];std::snprintf(percent,sizeof(percent),"%d%%",progress/10);
+    label(c,1684-int(Canvas::text_width(percent,48)),395,percent,48,0xb6f2be);
+   }
+   c.rounded(236,558,1448,22,11,ink(0x294138));
+   if(progress>0)c.rounded(236,558,std::max(22,1448*progress/1000),22,11,ink(0xb6f2be));
+   if(progress<0){
+    const int travel=int(now_ms()%3600)*2/3;
+    c.rounded(236+std::min(travel,2400-travel),558,248,22,11,ink(0xb6f2be));
+   }
+   label(c,236,625,fields[110].data(),30);
+   const char* timing=fields[102].data()+1;
+   label(c,1684-int(Canvas::text_width(timing,30)),625,timing,30,0xc7eed0);
+   label(c,236,696,"Keep this screen open until the transfer finishes.",25,0xaac0b6);
+  }else label(c,75,345,fields[107].data(),30,0xa9eab6);
+  if(!transferring&&fields[108][0]){
    const char* matrix=fields[102].data();int size=std::atoi(matrix);const char* bits=std::strchr(matrix,':');
    if(bits&&size>=21&&size<=85&&std::strlen(bits+1)==size_t(size*size)){++bits;int scale=std::min(8,440/size);c.rectangle(75,410,size*scale,size*scale,static_cast<ps5::demo::Color>(prospero_palette::raw_ink(0xffffff)));for(int y=0;y<size;y++)for(int x=0;x<size;x++)if(bits[y*size+x]=='1')c.rectangle(75+x*scale,410+y*scale,scale,scale,static_cast<ps5::demo::Color>(prospero_palette::raw_ink(0)));}
    label(c,640,390,"PAIRING CODE",24,0xa9eab6);title(c,640,440,fields[109].data(),72,1160);
@@ -356,7 +376,7 @@ inline void compose_content(Canvas& c) noexcept {
    wrap(c,640,635,"Use the same local network. Keep this screen open.",1140,1);
    label(c,640,715,"BROWSER ADDRESS",24,0xa9eab6);title(c,640,760,fields[108].data(),36,1150);
    const char* separator=std::strchr(fields[110].data(),'/');if(separator&&std::atoi(separator+1)>1){label(c,640,840,"LEFT / RIGHT  Choose network address",24);label(c,1600,840,fields[110].data(),24);}
-  }else wrap(c,75,470,"No usable address yet. Check the PS5 network. Close and reopen this screen to retry the service.",1600,3);
+  }else if(!transferring)wrap(c,75,470,"No usable address yet. Check the PS5 network. Close and reopen this screen to retry the service.",1600,3);
 
  }else if(page==14){
   title(c,70,225,fields[82].data(),64,1750);content_icon(c,85,365,96,fields[96].data());title(c,220,385,fields[85].data(),36,1550);wrap(c,85,515,fields[70].data(),1640,3);

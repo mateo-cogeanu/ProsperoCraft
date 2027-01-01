@@ -106,7 +106,35 @@ drop.addEventListener('dragleave',()=>{if(--dragDepth<=0){dragDepth=0;drop.class
 drop.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;drop.classList.remove('drag');if(working||!e.dataTransfer.files.length)return;let transfer=new DataTransfer();for(let f of e.dataTransfer.files)transfer.items.add(f);$('files').files=transfer.files;renderQueue();status(e.dataTransfer.files.length+' file(s) ready. Choose Upload files.')});
 for(let ev of ['dragover','drop'])window.addEventListener(ev,e=>{if(!drop.contains(e.target))e.preventDefault()});
 $('upload').onclick=async()=>{if(working)return;if(!queueRows.length)renderQueue();let rows=queueRows,kind=selectedKind;if(!rows.length){status('Choose or drop at least one file.');return}working=true;$('upload').disabled=true;for(let b of document.querySelectorAll('[data-kind],#schematic-mod,#files'))b.disabled=true;$('cancel').hidden=false;let ok=0,cancelled=false,retry=[];
-for(let q of rows){if(cancelled){q.state.textContent='Skipped';retry.push(q);continue}let f=q.file;q.row.className='queue-row';q.bar.value=0;try{if(f.size>@@UPLOAD_BYTES@@)throw Error('Exceeds @@UPLOAD_LABEL@@');$('cancel').hidden=false;q.state.textContent='Uploading…';await new Promise((resolve,reject)=>{let x=upload=new XMLHttpRequest();let name=f.name;if(kind==='worlds'&&name.toLowerCase().endsWith('.zip')){let stem=name.slice(0,-4).replace(/[^a-zA-Z0-9 _()+-]/g,' ').trim().slice(0,116);name=(/^[a-zA-Z0-9]/.test(stem)?stem:'World '+stem).trim().slice(0,116)+'.zip'}x.open('PUT','/content/'+instance+'/'+kind+'/'+encodeURIComponent(name));x.setRequestHeader('X-Prospero-Request','1');const budget=Math.max(@@UPLOAD_MIN@@,Math.ceil(f.size/@@UPLOAD_RATE@@)*1000+@@UPLOAD_GRACE@@);x.timeout=budget*(kind==='worlds'?2:1)+60000;x.upload.onload=()=>{if(kind==='worlds'){$('cancel').hidden=true;q.state.textContent='Checking and unpacking…'}};x.upload.onprogress=e=>{if(e.lengthComputable){q.bar.value=e.loaded/e.total*100;q.state.textContent=Math.floor(e.loaded/e.total*100)+'% of '+fmtSize(e.total)}};x.onload=()=>{let data;try{data=JSON.parse(x.responseText)}catch(e){reject(Error('Invalid server response'));return}x.status===200?resolve():reject(Error(data.error||'Upload failed'))};x.onerror=()=>reject(Error('Disconnected. Check the PS5 management screen.'));x.ontimeout=()=>reject(Error('Upload timed out'));x.onabort=()=>{cancelled=true;reject(Error('Cancelled. Refresh the list to check this file.'))};x.send(f)});q.bar.value=100;q.state.textContent=kind==='worlds'?'Imported':'Uploaded';q.row.classList.add('done');ok++}catch(e){q.state.textContent=e.message;q.row.classList.add('failed');retry.push(q)}}
+for(let q of rows){if(cancelled){q.state.textContent='Skipped';retry.push(q);continue}let f=q.file;q.row.className='queue-row';q.bar.value=0;try{if(f.size>@@UPLOAD_BYTES@@)throw Error('Exceeds @@UPLOAD_LABEL@@');$('cancel').hidden=false;q.state.textContent='Uploading…';await new Promise((resolve,reject)=>{let x=upload=new XMLHttpRequest();let name=f.name;if(kind==='worlds'&&name.toLowerCase().endsWith('.zip')){let stem=name.slice(0,-4).replace(/[^a-zA-Z0-9 _()+-]/g,' ').trim().slice(0,116);name=(/^[a-zA-Z0-9]/.test(stem)?stem:'World '+stem).trim().slice(0,116)+'.zip'}x.open('PUT','/content/'+instance+'/'+kind+'/'+encodeURIComponent(name));x.setRequestHeader('X-Prospero-Request','1');const budget=Math.max(@@UPLOAD_MIN@@,Math.ceil(f.size/@@UPLOAD_RATE@@)*1000+@@UPLOAD_GRACE@@);x.timeout=budget*(kind==='worlds'?2:1)+60000;if(kind==='worlds')x.setRequestHeader('X-World-Progress','1');
+let consumed=0;
+function readProgress(){
+ const text=x.responseText;
+ let end;
+ while((end=text.indexOf('\\n',consumed))>=0){
+  const event=JSON.parse(text.slice(consumed,end));consumed=end+1;
+  if(event.phase==='extracting'){
+   const pct=Math.min(99,Math.floor(event.done*100/event.total));
+   q.bar.value=pct;q.bar.setAttribute('aria-label','Extraction progress for '+f.name);
+   q.state.textContent='Extracting '+pct+'% · '+fmtSize(event.done)+' / '+fmtSize(event.total);
+  }else if(event.phase){
+   q.bar.removeAttribute('value');
+   q.state.textContent=event.phase==='verifying'?'Verifying world…':'Checking archive…';
+  }
+ }
+}
+x.upload.onload=()=>{if(kind==='worlds'){$('cancel').hidden=true;q.bar.removeAttribute('value');q.state.textContent='Checking archive…'}};
+x.upload.onprogress=e=>{if(e.lengthComputable){q.bar.value=e.loaded/e.total*100;q.state.textContent='Uploading '+Math.floor(q.bar.value)+'% · '+fmtSize(e.total)}};
+x.onprogress=()=>{if(kind==='worlds')readProgress()};
+x.onload=()=>{
+ try{
+  const lines=x.responseText.trim().split('\\n');
+  const data=JSON.parse(lines[lines.length-1]);
+  if(x.status===200&&data.result)resolve();
+  else reject(Error(data.error||'Transfer interrupted. Check the installed list.'));
+ }catch(e){reject(Error('Invalid server response'))}
+};
+x.onerror=()=>reject(Error('Disconnected. Check the PS5 management screen.'));x.ontimeout=()=>reject(Error('Upload timed out'));x.onabort=()=>{cancelled=true;reject(Error('Cancelled. Refresh the list to check this file.'))};x.send(f)});q.bar.value=100;q.state.textContent=kind==='worlds'?'Imported':'Uploaded';q.row.classList.add('done');ok++}catch(e){q.state.textContent=e.message;q.row.classList.add('failed');retry.push(q)}}
 queueRows=retry;
 status((cancelled?'Upload cancelled. ':'')+ok+(kind==='worlds'?' imported.':' uploaded.')+(retry.length?' '+retry.length+' file(s) ready to retry.':''));
 working=false;upload=null;$('upload').disabled=false;$('upload').textContent=retry.length?'Retry remaining files':'↑ Upload files';
