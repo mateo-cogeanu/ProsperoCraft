@@ -320,36 +320,11 @@ public final class HelloLts extends URLClassLoader {
   }
  }
 
- private static void sampleWorldThreads(PrintWriter out,Thread startup) {
+ private static void sampleWorldThreads(PrintWriter out) {
   int count=0;
-  var traces=Thread.getAllStackTraces();
-  int io=0, workers=0, netty=0, fork=0, chunk=0, kotlin=0;
-  int waitingMain=0, waitingIo=0, server=0, sound=0;
-  for(Thread t:traces.keySet()){
-   String n=t.getName();
-   if(n.equals("Server thread"))server=t.getState().ordinal()+1;
-   if(n.startsWith("Sound engine"))sound++;
-   if(n.startsWith("Worker-Main")||n.startsWith("IO-Worker")){
-    for(var frame:traces.get(t)){
-     if(frame.getClassName().equals("java.util.concurrent.CompletableFuture") &&
-        (frame.getMethodName().equals("waitingGet")||frame.getMethodName().equals("timedGet"))){
-      if(n.startsWith("Worker-Main"))waitingMain++;else waitingIo++;
-      break;
-     }
-    }
-   }
-   if(n.startsWith("IO-Worker"))io++;
-   else if(n.startsWith("Worker-"))workers++;
-   else if(n.startsWith("Netty"))netty++;
-   else if(n.startsWith("ForkJoinPool"))fork++;
-   else if(n.startsWith("Chunk Render"))chunk++;
-   else if(n.startsWith("DefaultDispatcher"))kotlin++;
-  }
-  out.println("Waits "+waitingMain+" "+waitingIo+" "+server+" "+sound);
-  out.println("Pools "+traces.size()+" "+io+" "+workers+" "+netty+" "+fork+" "+chunk+" "+kotlin);
-  for(var entry:traces.entrySet()) {
+  for(var entry:Thread.getAllStackTraces().entrySet()) {
    Thread thread=entry.getKey();
-   String name=thread==startup?"Render thread":thread.getName();
+   String name=thread.getName();
    if(!(name.equals("Server thread") || name.equals("Render thread") ||
         name.startsWith("Worker-") || name.startsWith("IO-Worker") ||
         name.startsWith("ForkJoinPool") || name.startsWith("Netty")))continue;
@@ -362,16 +337,15 @@ public final class HelloLts extends URLClassLoader {
  }
 
  private static Thread watchWorld(Path root) {
-  Thread startup=Thread.currentThread();
   Thread observer=new Thread(()->{
    try(PrintWriter out=new PrintWriter(Files.newBufferedWriter(root.resolve("mc120-java17-threads.log")))) {
     long start=System.nanoTime();
     out.println("Processors="+Runtime.getRuntime().availableProcessors()+" max.bg.threads="+System.getProperty("max.bg.threads"));
     out.flush();
-    for(int i=0;i<(fabric?140:24);i++) {
-     Thread.sleep(fabric?(i<120?1000:15000):(i==0?60000:15000));
+    for(int i=0;i<24;i++) {
+     Thread.sleep(i==0?60000:15000);
      out.println("Snapshot ms="+(System.nanoTime()-start)/1000000);
-     sampleWorldThreads(out,startup);
+     sampleWorldThreads(out);
      if(out.checkError())break;
     }
    } catch(InterruptedException stopped) {
@@ -446,34 +420,6 @@ public final class HelloLts extends URLClassLoader {
    if(fabric){
     configureFabric(((URLClassLoader)loader).getURLs());
     stage("Fabric KnotClient selected");
-    Path cache=Path.of(option("--gameDir")).resolve(".fabric");
-    stage(Files.exists(cache.resolve("remappedJars"))&&Files.exists(cache.resolve("processedMods"))
-          ?"Fabric cache visible":"Fabric cache missing");
-    // Check the same ZipFS lifecycle that TinyRemapper needs, without
-    // modifying its output or sharing paths or exception text in the report.
-    Path probe=null;
-    try{
-     probe=Files.createTempDirectory(cache.resolve("remappedJars"),"mcvr-check-");
-     Path file=probe.resolve("check.jar.tmp");
-     try(var zip=java.nio.file.FileSystems.newFileSystem(file,java.util.Map.of("create","true"))){
-      stage(zip.isReadOnly()?"Fabric ZipFS read only":"Fabric ZipFS writable");
-      if(!zip.isReadOnly())Files.writeString(zip.getPath("/probe"),"ok");
-     }
-     try(var zip=java.nio.file.FileSystems.newFileSystem(file)){
-      if(Files.exists(zip.getPath("/probe"))&&"ok".equals(Files.readString(zip.getPath("/probe"))))
-       stage("Fabric ZipFS round trip passed");
-     }
-    }catch(Exception problem){stage("Fabric ZipFS check failed");}
-    finally{
-     if(probe!=null)try{Files.deleteIfExists(probe.resolve("check.jar.tmp"));Files.deleteIfExists(probe);}
-     catch(Exception ignored){stage("Fabric ZipFS cleanup failed");}
-    }
-    Path client=Path.of(System.getProperty("fabric.gameJarPath.client"));
-    stage(Files.exists(client)?"Fabric client visible":"Fabric client missing");
-    boolean visible=true;
-    for(URL entry:((URLClassLoader)loader).getURLs())
-     if(!Files.exists(Path.of(entry.toURI())))visible=false;
-    stage(visible?"Fabric classpath visible":"Fabric classpath incomplete");
    }
    Class<?> main = Class.forName(fabric?KNOT:"net.minecraft.client.main.Main", true, loader);
    if(fabric)stage("Fabric KnotClient initialized");

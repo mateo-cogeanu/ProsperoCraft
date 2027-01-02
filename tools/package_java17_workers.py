@@ -33,7 +33,7 @@ def install(runtime, app, candidate):
         titles = ('PPSA99907', 'PPSA99906')
     if candidate == '336':
         titles = ('PPSA99909', 'PPSA99910')
-    if candidate in ('337', '338', '339', '340', '341', '342', '343', '344', '345', '346', '347', '348', '349', '350', '351', '352', '353', '354'):
+    if candidate in ('337', '338', '339', '340', '341', '342', '343', '344', '345', '346', '347', '348', '349', '350', '351', '352', '353', '354', '355'):
         titles = ('PPSA99911', 'PPSA99912')
     for group, title in zip(('331', '332'), titles):
         source = runtime / 'dist' / title
@@ -56,7 +56,7 @@ def install(runtime, app, candidate):
                     raise ValueError('Unexpected bundled library')
                 dest = dest.replace('/consumer-probe/', f'/consumer-{group}/')
                 files[dest] = path
-        if candidate in ('353', '354'):
+        if candidate in ('353', '354', '355'):
             for item in ('classes/HelloLts.class', 'extra/mixin-logging.jar', 'extra/mcvr-java17-compat.jar'):
                 files['assets/java17/' + item] = fabric / item
         for dest, path in files.items():

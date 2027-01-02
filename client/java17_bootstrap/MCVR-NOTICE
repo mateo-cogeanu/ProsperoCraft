@@ -2,6 +2,5 @@ Java 17 Fabric integration (2027-01-02)
 --------------------------------------
 Adapted from Tom (Shadow1363), MCVR v1.20, GPL-3.0-or-later
 https://github.com/Shadow1363/MCVR/tree/924164227d1eca5d91ea0aacaa1a4d37a63b83e8
-Includes Fabric handoff, Mixin compatibility, worker startup, heap and stack
-management, native file checks, build steps and tests. ProsperoCraft changes
-include launcher settings, storage paths, heap choices and build 352 link inputs.
+ProsperoCraft uses the Fabric handoff and Mixin compatibility sources with
+its own library paths and original build 352 native workers.
