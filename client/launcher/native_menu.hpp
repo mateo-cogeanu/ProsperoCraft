@@ -526,7 +526,6 @@ inline void compose_content(Canvas& c) noexcept {
    {"Background","Choose the animation behind the launcher.",fields[76].data()},
    {"Vibration","Controller feedback in the launcher.",fields[79].data(),9},
    {"Storage","See what uses space and clean unused downloads.","Manage"},
-   {"Java 17 memory","Maximum heap for 1.18 to 1.20.4. Applies on next launch.",fields[82].data()},
   };
   constexpr int count=sizeof(rows)/sizeof(rows[0]);
   const int first=std::clamp(number(84),0,count-settings_rows_visible);
@@ -551,7 +550,7 @@ inline void compose_content(Canvas& c) noexcept {
 #else
    c.rounded(settings_x,y+slide,settings_width,settings_row_height,18,ink(active?0x1e3c30:0x142b24));
 #endif
-   static constexpr int symbols[]={30,1,45,47,21,44,39,46,32,36,38,21};
+   static constexpr int symbols[]={30,1,45,47,21,44,39,46,32,36,38};
    static_assert(sizeof(symbols)/sizeof(*symbols)==count);
    menu_symbol(c,settings_x+31,y+slide+settings_row_height/2-16,symbols[i],active?0xb6f2be:0x9cb9a7);
    label(c,settings_x+90,y+12+slide,setting.name,32);

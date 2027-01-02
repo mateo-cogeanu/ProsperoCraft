@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Adapted from Shadow1363/MCVR v1.20.
 #include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
 #include "../../client/java17_bootstrap/heap.hpp"
 #include <cassert>
@@ -24,20 +25,23 @@ void mcvr_members(void*,char* base,size_t size,size_t alignment,size_t page,bool
 }
 int main(){
  constexpr size_t gib=1ULL<<30;
- char flag[]="--prospero-heap", value[48];
- char* args[]={flag,value};
- assert(!std::strcmp(java17_heap::selected(0,nullptr),"-Xmx2048m"));
+ char path[]="/tmp/prospero-heap-XXXXXX", value[48];
+ int fd=mkstemp(path);assert(fd>=0);
+ assert(!std::strcmp(java17_heap::from_file(path),"-Xmx2048m"));
  for(int gb=1;gb<=12;gb++){
+  assert(ftruncate(fd,0)==0&&lseek(fd,0,SEEK_SET)==0);
+  int bytes=std::snprintf(value,sizeof(value),"%d",gb);
+  assert(write(fd,value,bytes)==bytes);
   std::snprintf(value,sizeof(value),"-Xmx%dm",gb*1024);
   bool supported=gb>=2 && gb<=8;
-  assert(!std::strcmp(java17_heap::selected(2,args),supported?value:"-Xmx2048m"));
+  assert(!std::strcmp(java17_heap::from_file(path),supported?value:"-Xmx2048m"));
   if(!supported||gb==2)continue;
   ordinary=1;
   __wrap__ZN17ReservedHeapSpaceC1EmmmPKc(nullptr,gb*gib,65536,16384,nullptr);
   assert(!ordinary && direct==gb*gib && initialized==direct);
  }
- std::strcpy(value,"-Xmx8192m -Dextra=yes");
- assert(!std::strcmp(java17_heap::selected(2,args),"-Xmx2048m"));
+ assert(close(fd)==0&&unlink(path)==0);
+ assert(!std::strcmp(java17_heap::from_file(path),"-Xmx2048m"));
  direct=initialized=0;
  UseCompressedOops=true;
  __wrap__ZN17ReservedHeapSpaceC1EmmmPKc(nullptr,8*gib,65536,16384,nullptr);

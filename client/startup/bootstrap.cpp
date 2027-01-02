@@ -141,7 +141,6 @@ bool resume_library=false,return_to_library=false;
 static const char* hosting_version=nullptr;
 static char selected_host[48]{};
 static char selected_java17[69]{};
-static char selected_heap17[16]{};
 static char host_work_option[256];
 static const char* host_selection(const char* token,const char** instance) {
  if(!token)return nullptr;
@@ -717,11 +716,8 @@ void run_test(int i) {
      const char* token=java_env->GetStringUTFChars(value,nullptr);
      const char* instance=nullptr;
      if(host_selection(token,&instance))std::snprintf(selected_host,sizeof(selected_host),"%s",token);
-     if(token&&std::strlen(token)==69&&token[68]>='2'&&token[68]<='8'&&(!std::strncmp(token,"331-",4)||!std::strncmp(token,"332-",4))
-         &&std::strspn(token+4,"0123456789abcdef")==65){
-       std::memcpy(selected_java17,token,68);
-       std::snprintf(selected_heap17,sizeof(selected_heap17),"-Xmx%dm",(token[68]-'0')*1024);
-     }
+     if(token&&std::strlen(token)==68&&(!std::strncmp(token,"331-",4)||!std::strncmp(token,"332-",4))
+         &&std::strspn(token+4,"0123456789abcdef")==64)std::memcpy(selected_java17,token,69);
      if(token)java_env->ReleaseStringUTFChars(value,token);
      java_env->DeleteLocalRef(value);
     }
@@ -890,7 +886,7 @@ int main(int argc,char** argv) {
 #ifdef PROSPERO_HOST_BETA
   int rc;
   if(selected_java17[0]){
-   const char* arguments[]={"--prospero-java17",selected_java17,"--prospero-heap",selected_heap17,nullptr};
+   const char* arguments[]={"--prospero-java17",selected_java17,nullptr};
    rc=sceSystemServiceLoadExec(selected_java17[2]=='1'?"/app0/java17-331.bin":"/app0/java17-332.bin",arguments);
    std::memset(selected_java17,0,sizeof(selected_java17));
    std::remove("/download0/prospero-java17.launch");

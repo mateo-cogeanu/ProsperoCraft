@@ -67,6 +67,12 @@ final class ProsperoJava17 {
    throw new IOException("Incomplete Java 17 graphics libraries");
   return group;
  }
+ // Keep the 352 native handoff intact. The worker needs the preset before JNI startup.
+ static void saveHeap(Path path,int gib)throws IOException{
+  if(gib<2||gib>8)throw new IOException("Invalid Java 17 memory setting");
+  Files.deleteIfExists(path);
+  Files.write(path,new byte[]{(byte)('0'+gib)},StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE);
+ }
  static String prepare(Path path,Path cache,ProsperoInstall.Receipt r,String[] args)throws Exception{
   return prepare(path,cache,r,args,java.util.List.of());
  }

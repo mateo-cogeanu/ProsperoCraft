@@ -552,7 +552,7 @@ extern "C" const char* prospero_gpu_display_name() { return "PS5 AMD Radeon"; }
 #ifdef PROSPERO_JAVA17_WORKER
 static void heap_stage(const char* message){stage(message);}
 int main(int argc,char** argv){
- worker_heap=java17_heap::selected(argc,argv);
+ worker_heap=java17_heap::from_file("/download0/prospero-java17.heap");
  for(int i=0;i+1<argc;i++)if(argv[i]&&argv[i+1]&&!std::strcmp(argv[i],"--prospero-java17")){
   auto value=argv[i+1];
   if(std::strlen(value)==68&&!std::strncmp(value,PROSPERO_JAVA17_WORKER "-",4)

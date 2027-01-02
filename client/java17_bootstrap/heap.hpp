@@ -2,15 +2,21 @@
 #pragma once
 // Adapted from Shadow1363/MCVR v1.20 for ProsperoCraft's per-launch settings.
 #include <cstring>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <initializer_list>
 namespace java17_heap {
-inline const char* selected(int argc, char** argv) {
- for(int i=0;i+1<argc;i++){
-  if(!argv[i]||!argv[i+1]||std::strcmp(argv[i],"--prospero-heap"))continue;
-  for(const char* limit: {"-Xmx2048m","-Xmx3072m","-Xmx4096m","-Xmx5120m","-Xmx6144m","-Xmx7168m","-Xmx8192m"})
-   if(!std::strcmp(argv[i+1],limit))return limit;
-  break;
- }
- return "-Xmx2048m";
+inline const char* from_file(const char* path){
+ int fd=open(path,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+ if(fd<0)return "-Xmx2048m";
+ struct stat st{};
+ char value=0;
+ bool ok=fstat(fd,&st)==0&&S_ISREG(st.st_mode)&&st.st_size==1&&read(fd,&value,1)==1;
+ close(fd);
+ if(!ok||value<'2'||value>'8')return "-Xmx2048m";
+ constexpr const char* limits[]={"-Xmx2048m","-Xmx3072m","-Xmx4096m","-Xmx5120m","-Xmx6144m","-Xmx7168m","-Xmx8192m"};
+ return limits[value-'2'];
 }
 }
 // Runtime 339, HotSpot 17 virtualspace.cpp. Extend the PS5 direct-heap
