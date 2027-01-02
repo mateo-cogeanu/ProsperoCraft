@@ -68,7 +68,11 @@ final class ProsperoJava17 {
   return group;
  }
  static String prepare(Path path,Path cache,ProsperoInstall.Receipt r,String[] args)throws Exception{
+  return prepare(path,cache,r,args,java.util.List.of());
+ }
+ static String prepare(Path path,Path cache,ProsperoInstall.Receipt r,String[] args,java.util.List<String> fabric)throws Exception{
   String group=binding(r);
+  if(!fabric.isEmpty()&&(!ProsperoFabric.java17Supported(r.version)||fabric.size()>64))throw new IOException("Invalid Java 17 Fabric profile");
   var bytes=new ByteArrayOutputStream();
   try(var out=new DataOutputStream(bytes)){
    out.writeUTF(r.version);
@@ -76,6 +80,12 @@ final class ProsperoJava17 {
    for(String entry:r.classpath)out.writeUTF(ProsperoInstall.relative(cache,entry).toAbsolutePath().toString());
    out.writeShort(args.length);
    for(String value:args)out.writeUTF(value);
+   // Vanilla retains the original packet format. Only verified profile entries follow the arguments.
+   if(!fabric.isEmpty()){
+    out.writeUTF("fabric");
+    out.writeShort(fabric.size());
+    for(String entry:fabric)out.writeUTF(ProsperoInstall.relative(cache,entry).toAbsolutePath().toString());
+   }
   }
   if(bytes.size()>131044)throw new IOException("Java 17 launch options too large");
   byte[] key=new byte[32],iv=new byte[12];

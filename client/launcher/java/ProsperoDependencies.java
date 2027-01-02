@@ -165,7 +165,7 @@ final class ProsperoDependencies {
    for(Module mod:new HashSet<>(chosen.values()))for(var dep:mod.depends.entrySet())requirements.computeIfAbsent(dep.getKey(),k->new ArrayList<>()).add(new Need(mod.id,dep.getKey(),dep.getValue()));
    var missing=new ArrayList<Need>();boolean changed=false;
    for(var entry:requirements.entrySet()){
-    String id=entry.getKey();String builtin=id.equals("minecraft")?game:id.equals("java")?Integer.toString(Runtime.version().feature()):id.equals("fabricloader")?versions==null?"0.20.1":versions.fabric:null;
+    String id=entry.getKey();String builtin=id.equals("minecraft")?game:id.equals("java")?(ProsperoVersions.java17(game)?"17":Integer.toString(Runtime.version().feature())):id.equals("fabricloader")?versions==null?"0.20.1":versions.fabric:null;
     if(builtin!=null){for(Need need:entry.getValue())if(!(id.equals("java")&&cobblemonJava25(chosen.get(need.owner),game,builtin))&&!accepts(versions,builtin,need.versions))throw new IOException(need.owner+" requires "+id+" "+need.versions+"; installed "+builtin);continue;}
     List<Module> candidates=scan.modules.get(id);if(candidates==null){missing.addAll(entry.getValue());continue;}
     Module fixed=scan.roots.get(id),best=null;

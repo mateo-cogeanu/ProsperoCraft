@@ -430,7 +430,7 @@ public final class ClientStartup25 {
    clientInstance=ProsperoLauncher.selectedInstanceId();
    ProsperoFailure.clear(reports);
    java17Ticket=ProsperoLauncher.java17Launch(selectedArguments);
-   if(java17Ticket!=null){stage("Starting selected Java 17 Vanilla instance");normalQuit=true;return;}
+   if(java17Ticket!=null){stage("Starting selected Java 17 instance");normalQuit=true;return;}
    stage("Launcher display closed; handing off to original Minecraft Main");
    if(!gamePreflight())throw new IllegalStateException("Original artifact preflight failed; inspect startup logs");
    stage("PS5_LAUNCH phase=PREPARE_INSTANCE");

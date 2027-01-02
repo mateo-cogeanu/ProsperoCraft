@@ -11,7 +11,7 @@ public final class ProsperoLibrary {
  static String resolutionLabel(int i){return RESOLUTIONS[i][0]+" x "+RESOLUTIONS[i][1];}
  static final class Instance {String id=UUID.randomUUID().toString(),name,version,loader="vanilla";int icon;boolean ready,defaultContentPending;Instance(String n,String v,int i){name=clean(n);version=v;icon=i;}}
  static final class Favorite {String instance,kind,target,name;Favorite(String i,ProsperoDestinations.Entry e){instance=i;kind=e.kind();target=e.target();name=e.name();}}
- static final class Settings {int[] inputExtras=new int[5];String localPlayer="";boolean localProfile=false;int[] controllerKeys=ProsperoInput.DEFAULT.clone();int resolution=LOCKED_RESOLUTION,workers=4,theme=0,background=5,backgroundDefaultsRevision=0;boolean vibration=true,reducedMotion=false,snapshots=false,serverBeta=false,showIntro=true,showControls=true;}
+ static final class Settings {int[] inputExtras=new int[5];String localPlayer="";boolean localProfile=false;int[] controllerKeys=ProsperoInput.DEFAULT.clone();int java17Memory=4;int resolution=LOCKED_RESOLUTION,workers=4,theme=0,background=5,backgroundDefaultsRevision=0;boolean vibration=true,reducedMotion=false,snapshots=false,serverBeta=false,showIntro=true,showControls=true;}
  static record ServerInstance(String id,String name,String version){boolean legacy(){return id.equals(version);}}
  static final class State {int schema=1;ArrayList<Instance> instances=new ArrayList<>();Settings settings=new Settings();ArrayList<Favorite> favorites=new ArrayList<>();ArrayList<ServerInstance> serverInstances=new ArrayList<>();String selectedServer="";}
  final Path root,legacy;private State state;
@@ -72,6 +72,7 @@ public final class ProsperoLibrary {
      ||Arrays.stream(extra,1,5).anyMatch(code->!ProsperoInput.CODES.contains(code)))state.settings.inputExtras=new int[5];
   if(state.settings.theme<0||state.settings.theme>5)state.settings.theme=0;
   if(state.settings.background<1||state.settings.background>10)state.settings.background=5;
+  if(state.settings.java17Memory<2||state.settings.java17Memory>8)state.settings.java17Memory=4;
   if(state.settings.resolution<0||state.settings.resolution>=RESOLUTIONS.length||state.settings.workers<1||state.settings.workers>6)throw new IOException();
  }
  static String localPlayerName(String name)throws IOException {
@@ -140,7 +141,7 @@ public final class ProsperoLibrary {
  synchronized Instance add(String name,String version,int icon,String loader)throws Exception {
   if(!Set.of("vanilla","fabric").contains(loader))throw new IOException("This loader is coming soon");
   if(state.instances.size()>=256)throw new IOException("This library is full");if(!ProsperoVersions.valid(version)||icon<0||icon>=ICONS.length)throw new IOException("Invalid instance choice");
-  Instance instance=new Instance(name,version,icon);instance.loader=loader;instance.defaultContentPending=Set.of("fabric","neoforge").contains(loader);Files.createDirectories(game(instance));state.instances.add(instance);try{save();}catch(Exception error){state.instances.remove(instance);throw error;}return instance;
+  Instance instance=new Instance(name,version,icon);instance.loader=loader;instance.defaultContentPending=!ProsperoVersions.java17(version)&&Set.of("fabric","neoforge").contains(loader);Files.createDirectories(game(instance));state.instances.add(instance);try{save();}catch(Exception error){state.instances.remove(instance);throw error;}return instance;
  }
  static Path instanceDir(Path library,Instance i){return library.resolve("instances").resolve(i.id);}
  Path gameRoot(Instance i){return legacyInstances.contains(i.id)?legacy:root;}

@@ -54,6 +54,26 @@ public class Java17ReceiveCheck {
         ||!cause.getMessage().contains("accessToken")||!cause.getMessage().contains("version"))throw x;
     }finally{self.setContextClassLoader(previous);}
    }
+   Path packet=Path.of(args[0],v+".fabric");
+   if(Files.exists(packet)){
+    URL[] profile=(URL[])method.invoke(null,packet,Files.readString(Path.of(args[0],v+".fabric-key")));
+    profile[0]=urls[0];profile[1]=urls[1];profile[2]=Path.of(args[2],"mixin-logging.jar").toUri().toURL();
+    var configure=HelloLts.class.getDeclaredMethod("configureFabric",URL[].class);
+    configure.setAccessible(true);
+    configure.invoke(null,(Object)profile);
+    var constructor=HelloLts.class.getDeclaredConstructor(URL[].class);
+    constructor.setAccessible(true);
+    try(var loader=constructor.newInstance((Object)profile)){
+     if(!v.equals(System.getProperty("fabric.gameVersion")))throw new AssertionError(v);
+     java.util.Collections.list(loader.getResources("org/objectweb/asm/ClassReader.class")).stream()
+       .reduce((a,b)->{throw new AssertionError("Duplicate ASM");}).orElseThrow();
+     Class.forName("net.fabricmc.loader.impl.launch.knot.KnotClient",true,loader);
+     Class.forName("org.spongepowered.asm.mixin.transformer.MixinConfig",false,loader).getDeclaredFields();
+     Class.forName("org.spongepowered.asm.mixin.refmap.ReferenceMapper",false,loader).getDeclaredFields();
+     if(!loader.getResource("mappings/mappings.tiny").toString().contains("intermediary-"+v+".jar"))throw new AssertionError(v);
+     System.out.println("PASS Fabric Knot, mappings, Mixin and ASM "+v);
+    }
+   }
    System.out.println("PASS Java 17 consumed "+v+" "+urls.length+" entries");
   }
  }

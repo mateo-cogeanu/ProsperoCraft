@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "mcvr_java17_compat",
+  "version": "1.0.0",
+  "name": "MCVR Java 17 Compatibility",
+  "description": "Disables Mod Menu's HTTP updater on the PS5 Java 17 runtime.",
+  "license": "GPL-3.0-or-later",
+  "environment": "client",
+  "mixins": ["mcvr-java17.mixins.json"]
+}

@@ -6,10 +6,11 @@ public class Java17LaunchCheck {
  public static void main(String[] args)throws Exception{
   Path cache=Path.of(args[0]),dir=Path.of(args[1]);
   for(String version:List.of("1.18","1.18.1","1.18.2","1.19","1.19.1","1.19.2","1.19.3","1.19.4","1.20","1.20.1","1.20.2","1.20.3","1.20.4")){
+   boolean fabric=Set.of("1.18","1.20.1","1.20.4").contains(version);
    if(!ProsperoVersions.catalog(version,"release",false)||ProsperoVersions.catalog(version,"snapshot",true)
       ||!ProsperoLauncher.launchable(version,"vanilla")
-      ||ProsperoLauncher.developmentTest(version,"vanilla")||ProsperoLauncher.experimental(version,"vanilla")
-      ||ProsperoLauncher.launchable(version,"fabric")||ProsperoLauncher.launchable(version,"forge")
+      ||ProsperoLauncher.developmentTest(version,"vanilla")||ProsperoLauncher.experimental(version,"vanilla")==version.equals("1.20.1")
+      ||ProsperoLauncher.launchable(version,"fabric")!=fabric||ProsperoLauncher.experimental(version,"fabric")!=fabric||ProsperoLauncher.launchable(version,"forge")
       ||ProsperoLauncher.launchable(version,"neoforge"))throw new AssertionError(version);
    var meta=JsonParser.parseString(Files.readString(cache.resolve(version+".json"))).getAsJsonObject();
    var r=new ProsperoInstall.Receipt();
@@ -30,6 +31,17 @@ public class Java17LaunchCheck {
    String ticket=ProsperoJava17.prepare(packet,cache,r,new String[]{"--version",version,"--assetIndex",meta.getAsJsonObject("assetIndex").get("id").getAsString(),"--gameDir","/example/My World","--accessToken","synthetic-test-value"});
    if(!ticket.startsWith(group+"-")||new String(Files.readAllBytes(packet),java.nio.charset.StandardCharsets.ISO_8859_1).contains("synthetic-test-value"))throw new AssertionError();
    Files.writeString(dir.resolve(version+".test-key"),ticket);
+   if(fabric && args.length>2){
+    Path game=Files.createDirectories(dir.resolve("game-"+version));
+    ProsperoFabric.prepareJava17Cache(game,version);
+    ProsperoFabric.prepareJava17Cache(game,version);
+    var provider=new ProsperoFabric(cache);
+    provider.install(version,(message,done,total)->{},()->false);
+    var libraries=provider.java17Libraries(version);
+    var real=ProsperoJava17.prepare(dir.resolve(version+".fabric"),cache,r,
+      new String[]{"--version",version,"--assetIndex","fixture","--gameDir",game.toString()},libraries);
+    Files.writeString(dir.resolve(version+".fabric-key"),real);
+   }
    r.classpath.remove(r.classpath.stream().filter(n->n.contains("/org/lwjgl/")).findFirst().orElseThrow());
    try{ProsperoJava17.binding(r);throw new AssertionError("Missing module accepted");}catch(java.io.IOException expected){}
    System.out.println("PASS "+version+" -> "+group);

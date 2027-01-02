@@ -15,6 +15,11 @@
 #include <sys/stat.h>
 #include <cstdlib>
 #include <unistd.h>
+#ifdef PROSPERO_JAVA17_WORKER
+#include "heap.hpp"
+#include "thread_stacks.hpp"
+static const char* worker_heap="-Xmx2048m";
+#endif
 extern "C" int ps5shaderc_fault_begin(void);
 // The Java 17 exception trace extension does not exist in the Java 21 VM.
 #ifdef JNI_VERSION_21
@@ -53,6 +58,7 @@ extern "C" int client_ps5_audio_event_preinit();
 extern "C" int sceAudioOutInit();
 extern "C" int sceAudioOutOpen(int, int, int, unsigned, unsigned, unsigned);
 extern "C" int sceAudioOutClose(int);
+extern "C" char* client_startup_openal_getenv(const char*);
 extern "C" jint ps5_ps5openal_JNI_OnLoad(JavaVM*, void*);
 extern "C" {
 int client_ps5_audio_early_init_result = INT32_MIN;
@@ -329,6 +335,7 @@ void run(int i){
   // workers run the checks sequentially on the same thread.
   if(!read_entry_class()){finish(i,-1717,"Entry class preflight failed");return;}
   stage("Java 17 worker entry class buffered before VM creation");
+  stage(worker_heap);
 #endif
   JavaVMOption options[]={
 #ifdef JNI_VERSION_21
@@ -352,26 +359,30 @@ void run(int i){
    {const_cast<char*>("-XX:-UseCompressedOops"),nullptr},
 #ifdef PROSPERO_JAVA17_EARLY_HEAP
    // The direct reservation already backs the maximum heap. The 3.3.1
-   // worker sees heavy promotion during first-world load on 1.18. Keep both
-   // generations at full capacity and allow more short-lived survivors.
+   // worker sees heavy promotion during first-world load on 1.18. Keep a 2 GiB
+   // initial heap and allow more short-lived survivors.
    {const_cast<char*>("-Xms2048m"),nullptr},
    {const_cast<char*>("-XX:SurvivorRatio=5"),nullptr},
    {const_cast<char*>("-XX:MetaspaceSize=96m"),nullptr},
 #else
    {const_cast<char*>("-Xms1024m"),nullptr},
 #endif
+#ifdef PROSPERO_JAVA17_WORKER
+   {const_cast<char*>(worker_heap),nullptr},
+   {const_cast<char*>("-XX:NativeMemoryTracking=off"),nullptr},
+#else
    {const_cast<char*>("-Xmx2048m"),nullptr},
 #endif
-   {const_cast<char*>("-XX:UseAVX=0"),nullptr},{const_cast<char*>("-XX:UseSSE=2"),nullptr},
-#if defined(PROSPERO_JAVA17_WORKER) && !defined(JNI_VERSION_21)
-   // Keep the launcher trial separate from standalone runtime probes.
-   {const_cast<char*>("-XX:+UseParallelGC"),nullptr},
-   {const_cast<char*>("-XX:ParallelGCThreads=4"),nullptr},
-#else
-   {const_cast<char*>("-XX:+UseSerialGC"),nullptr},
 #endif
+   {const_cast<char*>("-XX:UseAVX=0"),nullptr},{const_cast<char*>("-XX:UseSSE=2"),nullptr},
+   // Leave native thread capacity for Minecraft on both Java 17 workers.
+   {const_cast<char*>("-XX:+UseSerialGC"),nullptr},
 #ifdef JNI_VERSION_21
    {const_cast<char*>("-XX:ActiveProcessorCount=2"),nullptr},
+#elif defined(PROSPERO_JAVA17_WORKER)
+   {const_cast<char*>("-XX:ActiveProcessorCount=3"),nullptr},
+   {const_cast<char*>("-Dmax.bg.threads=2"),nullptr},
+   {const_cast<char*>("-Djava.util.concurrent.ForkJoinPool.common.parallelism=2"),nullptr},
 #else
    // Minecraft 1.20 derives its worker count from availableProcessors minus one.
    {const_cast<char*>("-XX:ActiveProcessorCount=6"),nullptr},
@@ -393,6 +404,9 @@ void run(int i){
    {const_cast<char*>("-XX:-CreateCoredumpOnCrash"),nullptr},
    {const_cast<char*>("-XX:ErrorFile=/download0/java" LTS_MAJOR "-hs-error-%p.log"),nullptr},
    {const_cast<char*>("-Xlog:class+init=info,gc=info,os+thread=info,jni+resolve=debug:file=/download0/java" LTS_MAJOR "-startup-070-%p.log:uptimemillis,tid,tags:filecount=0"),nullptr},
+#ifdef PROSPERO_JAVA17_WORKER
+   {const_cast<char*>("-Xlog:os+thread=warning:file=/download0/prospero-java17-thread-warnings.log:level,tags:filecount=0"),nullptr},
+#endif
    {const_cast<char*>("vfprintf"),reinterpret_cast<void*>(&print_vm)},
    {const_cast<char*>("exit"),reinterpret_cast<void*>(&exit_vm)},{const_cast<char*>("abort"),reinterpret_cast<void*>(&abort_vm)}
   };
@@ -403,6 +417,27 @@ void run(int i){
   unsigned owned=ps5shaderc_fault_extended_status(&errors);
   if(logfile){std::fprintf(logfile,"Fault recorder handlers=%d owned=0x%x errors=0x%x anchor=%p\n",handlers,owned,errors,reinterpret_cast<void*>(&run));std::fflush(logfile);}
   if(handlers!=4){ps5shaderc_fault_end();finish(i,-1721,"Incomplete startup fault recorder");return;}
+  // The pinned OpenAL lifecycle adapter ignores both arguments and runs
+  // only its retained native constructors. Run those with the pre-VM
+  // graphics and audio reserves, before HotSpot takes over process resources.
+  stage("OpenAL checking driver");
+  const char* driver=client_startup_openal_getenv("ALSOFT_DRIVERS");
+  if(!driver||std::strcmp(driver,"ps5")!=0){
+   stage("OpenAL PS5 driver unavailable");
+   ps5shaderc_fault_end();finish(i,-1724,"PS5 audio driver unavailable");return;
+  }
+  stage("OpenAL starting constructors");
+  if(ps5_ps5openal_JNI_OnLoad(nullptr,nullptr)!=JNI_VERSION_1_8){
+   stage("OpenAL JNI version mismatch");
+   ps5shaderc_fault_end();finish(i,-1729,"OpenAL initialization failed");return;
+  }
+  stage("OpenAL PS5 ready");
+#if defined(PROSPERO_JAVA17_WORKER) && !defined(JNI_VERSION_21)
+  stage("Serial GC, 3 processors, 2 background workers");
+#endif
+#ifdef PROSPERO_JAVA17_WORKER
+  worker_stacks::initialize();
+#endif
   stage("Entering genuine Java " LTS_MAJOR " JNI_CreateJavaVM");
   int rc=JNI_CreateJavaVM(&vm,reinterpret_cast<void**>(&env),&args);
   ps5shaderc_fault_end();
@@ -419,10 +454,8 @@ void run(int i){
   stage("Installing row3 fault scope and entering JNI consumer checks");
   int handlers=ps5shaderc_fault_begin();
   if(handlers!=4){ps5shaderc_fault_end();finish(i,-1723,"Incomplete row3 fault recorder");return;}
-  const jint audio_version = setenv("ALSOFT_DRIVERS", "ps5", 1) == 0
-      ? ps5_ps5openal_JNI_OnLoad(vm, nullptr) : JNI_ERR;
-  int rc = audio_version == JNI_VERSION_1_8
-      ? ps5_lts_probe::run(env,bytes,n,stage,register_stage) : -1724;
+  stage("JNI consumer fault scope ready");
+  int rc=ps5_lts_probe::run(env,bytes,n,stage,register_stage);
 #ifndef JNI_VERSION_21
   JVM_PS5SetExceptionTraceEnabled(false);
 #endif
@@ -517,7 +550,9 @@ extern "C" void client_input_present_note(const char* event, unsigned, long long
 extern "C" const char* prospero_gpu_display_name() { return "PS5 AMD Radeon"; }
 
 #ifdef PROSPERO_JAVA17_WORKER
+static void heap_stage(const char* message){stage(message);}
 int main(int argc,char** argv){
+ worker_heap=java17_heap::selected(argc,argv);
  for(int i=0;i+1<argc;i++)if(argv[i]&&argv[i+1]&&!std::strcmp(argv[i],"--prospero-java17")){
   auto value=argv[i+1];
   if(std::strlen(value)==68&&!std::strncmp(value,PROSPERO_JAVA17_WORKER "-",4)

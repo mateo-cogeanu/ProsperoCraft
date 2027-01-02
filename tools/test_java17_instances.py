@@ -11,6 +11,7 @@ from host_toolchain import ROOT, java_home
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--fabric', action='store_true', help='Fetch real Fabric profiles and verify the Java 17 handoff')
     for key in ('app', 'cache', 'java17-home', 'java25-home'):
         parser.add_argument('--' + key, type=Path, required=True)
     args = parser.parse_args()
@@ -26,10 +27,10 @@ def main():
         raise ValueError('Missing Java 17 module inventory')
     fixtures = ROOT / 'tests/fixtures'
     with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp)
+        work = Path(tmp).resolve()
         for jdk, name, libraries, options in [
             (java25, 'Java17LaunchCheck', [launcher / 'classes', launcher / 'client-probe.jar',
-               cache / 'libraries/com/google/code/gson/gson/2.10.1/gson-2.10.1.jar'], [cache, work]),
+               cache / 'libraries/com/google/code/gson/gson/2.10.1/gson-2.10.1.jar'], [cache, work, *(['fabric'] if args.fabric else [])]),
             (java17, 'Java17ReceiveCheck', [worker / 'classes'], [work, cache, worker / 'extra'])
         ]:
             cp = ':'.join(map(str, [work, *libraries]))

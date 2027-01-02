@@ -15,12 +15,15 @@ final class ProsperoFabric {
  final Path cache;final ProsperoDownloads download;
  ProsperoFabric(Path cache){this(cache,new ProsperoDownloads());}
  ProsperoFabric(Path cache,ProsperoDownloads download){this.cache=cache;this.download=download;}
- static void game(String version)throws IOException{if(!ProsperoVersions.legacy26(version)&&(version==null||!Prospero121.RELEASES.contains(version)))throw new IOException("Invalid Fabric game version");}
+ static boolean java17Supported(String version){
+  return "1.18".equals(version)||"1.20.1".equals(version)||"1.20.4".equals(version);
+ }
+ static void game(String version)throws IOException{if(!java17Supported(version)&&!ProsperoVersions.legacy26(version)&&(version==null||!Prospero121.RELEASES.contains(version)))throw new IOException("Invalid Fabric game version");}
  Path receiptPath(String version)throws IOException{game(version);return cache.resolve("fabric/"+version+"/receipt.json");}
  Receipt install(String version,ProsperoInstall.Progress progress,BooleanSupplier cancel)throws Exception {
   game(version);Receipt previous=null;try{previous=read(version);verify(previous);}catch(Exception missing){}
   // Keep a previously chosen, verified loader pinned when repairing an instance.
-  String loader=ProsperoVersions.release121(version)?LOADER_121:previous==null?"":previous.loader;
+  String loader=(java17Supported(version)||ProsperoVersions.release121(version))?LOADER_121:previous==null?"":previous.loader;
   if(loader.isEmpty())for(var row:download.json(META+version,cancel).getAsJsonArray()){
    var l=row.getAsJsonObject().getAsJsonObject("loader");if(l.get("stable").getAsBoolean()){loader=l.get("version").getAsString();break;}
   }
@@ -47,8 +50,37 @@ final class ProsperoFabric {
   if(receipt.files.isEmpty())throw new IOException("Fabric profile contains no libraries");
   ProsperoInstall.active(cancel);ProsperoInstall.save(receiptPath(version),new Gson().toJson(receipt));progress.update("Fabric "+loader+" ready",1,1);return receipt;
  }
- Receipt read(String version)throws Exception {Path path=receiptPath(version);ProsperoDownloads.noLinks(path);if(Files.size(path)>256*1024)throw new IOException("Invalid Fabric receipt");Receipt r=new Gson().fromJson(Files.readString(path),Receipt.class);if(r==null||!version.equals(r.game)||!MAIN.equals(r.main)||r.loader==null||(ProsperoVersions.release121(version)&&!LOADER_121.equals(r.loader))||!r.loader.matches("[0-9][A-Za-z0-9.+_-]{0,60}")||r.files==null||r.files.isEmpty()||r.files.size()>64)throw new IOException("Repair the Fabric download");return r;}
+ Receipt read(String version)throws Exception {Path path=receiptPath(version);ProsperoDownloads.noLinks(path);if(Files.size(path)>256*1024)throw new IOException("Invalid Fabric receipt");Receipt r=new Gson().fromJson(Files.readString(path),Receipt.class);if(r==null||!version.equals(r.game)||!MAIN.equals(r.main)||r.loader==null||((java17Supported(version)||ProsperoVersions.release121(version))&&!LOADER_121.equals(r.loader))||!r.loader.matches("[0-9][A-Za-z0-9.+_-]{0,60}")||r.files==null||r.files.isEmpty()||r.files.size()>64)throw new IOException("Repair the Fabric download");return r;}
  void verify(Receipt receipt)throws Exception {for(var e:receipt.files){Path p=ProsperoInstall.relative(cache,e.path);ProsperoDownloads.safe(e.pin.url());ProsperoDownloads.noLinks(p);if(!Files.isRegularFile(p)||Files.size(p)!=e.pin.size()||!ProsperoDownloads.hash(p,e.pin.algorithm()).equals(e.pin.hash()))throw new IOException("Fabric files need Repair download");}}
+ // Prepare the pinned loader's first-run directories in the launcher.
+ // Never replace a previously remapped client or follow a linked cache.
+ static void prepareJava17Cache(Path game,String version)throws IOException{
+  if(!java17Supported(version))throw new IOException("Unsupported Fabric cache version");
+  ProsperoStorageRoot.noLinks(game);
+  Path root=game.resolve(".fabric");
+  Path remaps=root.resolve("remappedJars");
+  for(Path dir:List.of(root,remaps,remaps.resolve("minecraft-"+version+"-"+LOADER_121),root.resolve("processedMods"))){
+   try{Files.createDirectory(dir);}
+   catch(FileAlreadyExistsException exists){
+    if(!Files.isDirectory(dir,LinkOption.NOFOLLOW_LINKS))throw new IOException("Invalid Fabric cache folder",exists);
+   }
+  }
+ }
+ List<String> java17Libraries(String version)throws Exception{
+  if(!java17Supported(version))throw new IOException("Unsupported Java 17 Fabric version");
+  Receipt profile=read(version);
+  verify(profile);
+  var paths=new LinkedHashSet<String>();
+  for(var entry:profile.files){
+   String path=entry.path();
+   if(!path.startsWith("fabric/libraries/")||!path.endsWith(".jar")||!paths.add(path))
+    throw new IOException("Invalid Fabric library list");
+  }
+  if(!paths.contains("fabric/libraries/net/fabricmc/intermediary/"+version+"/intermediary-"+version+".jar")
+    ||!paths.contains("fabric/libraries/net/fabricmc/fabric-loader/"+profile.loader+"/fabric-loader-"+profile.loader+".jar"))
+   throw new IOException("Repair the Fabric loader and mappings");
+  return List.copyOf(paths);
+ }
  java.net.URLClassLoader loader(Receipt receipt,java.net.URLClassLoader vanilla)throws Exception {
   verify(receipt);
   boolean matched=ProsperoVersions.release121(receipt.game);
@@ -78,7 +110,7 @@ final class ProsperoFabric {
   return "1.21.1".equals(version)||"1.21.11".equals(version);
  }
  static void configure(java.net.URLClassLoader loader,Path game,String version){
-  if(("01.000.347".equals(ProsperoBuild.VERSION)||"01.000.348".equals(ProsperoBuild.VERSION)||"01.000.349".equals(ProsperoBuild.VERSION)||"01.000.350".equals(ProsperoBuild.VERSION)||"01.000.351".equals(ProsperoBuild.VERSION)||"01.000.352".equals(ProsperoBuild.VERSION))&&sixWorkerTrial(version))
+  if(("01.000.347".equals(ProsperoBuild.VERSION)||"01.000.348".equals(ProsperoBuild.VERSION)||"01.000.349".equals(ProsperoBuild.VERSION)||"01.000.350".equals(ProsperoBuild.VERSION)||"01.000.351".equals(ProsperoBuild.VERSION)||"01.000.352".equals(ProsperoBuild.VERSION)||"01.000.353".equals(ProsperoBuild.VERSION))&&sixWorkerTrial(version))
    System.setProperty("max.bg.threads","6");
   // Knot discovers the game from java.class.path. Preserve PS5 dependency overlays
   // ahead of publisher libraries while its own standard Mixin loader owns the game.

@@ -1,4 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.JarURLConnection;
+import java.security.CodeSource;
+import java.security.cert.Certificate;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.io.PrintWriter;
@@ -11,7 +18,49 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /** Original-game bootstrap only; no authentication, game replacement or rendering. */
-public final class HelloLts {
+public final class HelloLts extends URLClassLoader {
+ // Native workers define only HelloLts before the game class path exists.
+ // Keep the Fabric Mixin adapter here so verification needs only JDK classes.
+ static { registerAsParallelCapable(); }
+ private HelloLts(URL[] urls){super(urls,ClassLoader.getPlatformClassLoader());}
+ @Override protected Class<?> findClass(String name)throws ClassNotFoundException{
+  String config="org.spongepowered.asm.mixin.transformer.MixinConfig";
+  if(!name.equals(config)&&!name.startsWith(config+"$")&&!name.equals("org.spongepowered.asm.mixin.refmap.ReferenceMapper"))
+   return super.findClass(name);
+  URL resource=findResource(name.replace('.','/')+".class");
+  if(resource==null)throw new ClassNotFoundException(name);
+  try{
+   JarURLConnection conn=(JarURLConnection)resource.openConnection();
+   URL jar=conn.getJarFileURL();
+   if(!jar.getPath().contains("/sponge-mixin-"))return super.findClass(name);
+   try(InputStream stream=conn.getInputStream()){
+    byte[] code=redirectGson(stream);
+    return defineClass(name,code,0,code.length,new CodeSource(jar,(Certificate[])null));
+   }
+  }catch(IOException failed){throw new ClassNotFoundException(name,failed);}
+ }
+ // Change just the shaded type descriptors in memory. Preserve the verified JAR on disk.
+ private static byte[] redirectGson(InputStream raw)throws IOException{
+  var in=new DataInputStream(raw);
+  var bytes=new ByteArrayOutputStream();
+  var out=new DataOutputStream(bytes);
+  out.writeLong(in.readLong());
+  int count=in.readUnsignedShort();out.writeShort(count);
+  for(int i=1;i<count;i++){
+   int tag=in.readUnsignedByte();out.writeByte(tag);
+   switch(tag){
+    case 1 -> out.writeUTF(in.readUTF().replace("org/spongepowered/include/com/google/gson/","com/google/gson/"));
+    case 3,4,9,10,11,12,17,18 -> out.writeInt(in.readInt());
+    case 5,6 -> {out.writeLong(in.readLong());i++;}
+    case 7,8,16,19,20 -> out.writeShort(in.readUnsignedShort());
+    case 15 -> {out.writeByte(in.readUnsignedByte());out.writeShort(in.readUnsignedShort());}
+    default -> throw new IOException("Unexpected Mixin constant tag "+tag);
+   }
+  }
+  in.transferTo(out);
+  return bytes.toByteArray();
+ }
+
  private static native void nativeStage(int value);
  private static native int nativeMultiply(int a,int b);
  private static PrintWriter log;
@@ -19,6 +68,54 @@ public final class HelloLts {
  // Set once by the launcher worker before run(). No account data in argv or JVM options.
  private static String launchKey;
  private static String[] gameArgs;
+ private static boolean fabric;
+ private static final String KNOT="net.fabricmc.loader.impl.launch.knot.KnotClient";
+ private static URL[] withFabric(URL[] vanilla,java.io.DataInputStream in)throws Exception{
+  if(!"fabric".equals(in.readUTF())||!java.util.Set.of("1.18","1.20.1","1.20.4").contains(gameVersion))
+   throw new java.io.IOException("Invalid Fabric launch");
+  int count=in.readUnsignedShort();
+  if(count<2||count>64)throw new java.io.IOException("Invalid Fabric library count");
+  // Keep the packaged binding and original client in slots zero and one.
+  var result=new java.util.ArrayList<URL>();
+  result.add(vanilla[0]);result.add(vanilla[1]);
+  result.add(Path.of("/app0/assets/java17/extra/mixin-logging.jar").toUri().toURL());
+  var artifacts=new java.util.HashSet<Path>();
+  Path cache=Path.of(vanilla[1].toURI()).getParent().getParent().getParent();
+  Path root=cache.resolve("fabric/libraries");
+  for(int i=0;i<count;i++){
+   Path jar=Path.of(in.readUTF()).normalize();
+   if(!jar.startsWith(root)||jar.getNameCount()<root.getNameCount()+3||!jar.toString().endsWith(".jar"))
+    throw new java.io.IOException("Invalid Fabric path");
+   artifacts.add(cache.resolve("libraries").resolve(root.relativize(jar.getParent().getParent())));
+   result.add(jar.toUri().toURL());
+  }
+  for(int i=2;i<vanilla.length;i++)
+   if(!artifacts.contains(Path.of(vanilla[i].toURI()).getParent().getParent()))result.add(vanilla[i]);
+  return result.toArray(URL[]::new);
+ }
+ private static void configureFabric(URL[] urls)throws Exception{
+  var entries=new java.util.LinkedHashSet<String>();
+  var system=new java.util.LinkedHashSet<String>();
+  for(URL url:urls){
+   Path path=Path.of(url.toURI());
+   String file=path.getFileName().toString();
+   entries.add(path.toString());
+   if(url==urls[0]||file.equals("mixin-logging.jar")||file.startsWith("lwjgl-")||file.startsWith("jna-")||file.startsWith("oshi-"))
+    system.add(path.toString());
+  }
+  System.setProperty("java.class.path",String.join(java.io.File.pathSeparator,entries));
+  System.setProperty("fabric.systemLibraries",String.join(java.io.File.pathSeparator,system));
+  System.setProperty("fabric.gameJarPath.client",Path.of(urls[1].toURI()).toString());
+  System.setProperty("fabric.gameVersion",gameVersion);
+  System.setProperty("fabric.noGui","true");
+  if("1.20.1".equals(gameVersion)&&ModuleLayer.boot().findModule("java.net.http").isEmpty()){
+   Path compat=Path.of(urls[0].toURI()).resolveSibling("mcvr-java17-compat.jar");
+   if(!Files.isRegularFile(compat))throw new java.io.IOException("Missing Java 17 compatibility JAR");
+   String extra=System.getProperty("fabric.addMods","");
+   String additions=extra.isEmpty()?compat.toString():extra+java.io.File.pathSeparator+compat;
+   System.setProperty("fabric.addMods",additions);
+  }
+ }
  private static URL[] readLaunch(Path path,String ticket)throws Exception {
   byte[] key=java.util.HexFormat.of().parseHex(ticket.substring(4));
   byte[] encoded;
@@ -49,6 +146,8 @@ public final class HelloLts {
    if(argc<2||argc>64)throw new java.io.IOException("Invalid launch options");
    gameArgs=new String[argc];
    for(int i=0;i<argc;i++)gameArgs[i]=in.readUTF();
+   fabric=in.available()>0;
+   if(fabric)urls=withFabric(urls,in);
    if(in.read()!=-1)throw new java.io.IOException("Unexpected launch data");
    assetIndex=option("--assetIndex");
    if(!gameVersion.equals(option("--version")))throw new java.io.IOException("Game release mismatch");
@@ -221,11 +320,36 @@ public final class HelloLts {
   }
  }
 
- private static void sampleWorldThreads(PrintWriter out) {
+ private static void sampleWorldThreads(PrintWriter out,Thread startup) {
   int count=0;
-  for(var entry:Thread.getAllStackTraces().entrySet()) {
+  var traces=Thread.getAllStackTraces();
+  int io=0, workers=0, netty=0, fork=0, chunk=0, kotlin=0;
+  int waitingMain=0, waitingIo=0, server=0, sound=0;
+  for(Thread t:traces.keySet()){
+   String n=t.getName();
+   if(n.equals("Server thread"))server=t.getState().ordinal()+1;
+   if(n.startsWith("Sound engine"))sound++;
+   if(n.startsWith("Worker-Main")||n.startsWith("IO-Worker")){
+    for(var frame:traces.get(t)){
+     if(frame.getClassName().equals("java.util.concurrent.CompletableFuture") &&
+        (frame.getMethodName().equals("waitingGet")||frame.getMethodName().equals("timedGet"))){
+      if(n.startsWith("Worker-Main"))waitingMain++;else waitingIo++;
+      break;
+     }
+    }
+   }
+   if(n.startsWith("IO-Worker"))io++;
+   else if(n.startsWith("Worker-"))workers++;
+   else if(n.startsWith("Netty"))netty++;
+   else if(n.startsWith("ForkJoinPool"))fork++;
+   else if(n.startsWith("Chunk Render"))chunk++;
+   else if(n.startsWith("DefaultDispatcher"))kotlin++;
+  }
+  out.println("Waits "+waitingMain+" "+waitingIo+" "+server+" "+sound);
+  out.println("Pools "+traces.size()+" "+io+" "+workers+" "+netty+" "+fork+" "+chunk+" "+kotlin);
+  for(var entry:traces.entrySet()) {
    Thread thread=entry.getKey();
-   String name=thread.getName();
+   String name=thread==startup?"Render thread":thread.getName();
    if(!(name.equals("Server thread") || name.equals("Render thread") ||
         name.startsWith("Worker-") || name.startsWith("IO-Worker") ||
         name.startsWith("ForkJoinPool") || name.startsWith("Netty")))continue;
@@ -238,15 +362,16 @@ public final class HelloLts {
  }
 
  private static Thread watchWorld(Path root) {
+  Thread startup=Thread.currentThread();
   Thread observer=new Thread(()->{
    try(PrintWriter out=new PrintWriter(Files.newBufferedWriter(root.resolve("mc120-java17-threads.log")))) {
     long start=System.nanoTime();
     out.println("Processors="+Runtime.getRuntime().availableProcessors()+" max.bg.threads="+System.getProperty("max.bg.threads"));
     out.flush();
-    for(int i=0;i<24;i++) {
-     Thread.sleep(i==0?60000:15000);
+    for(int i=0;i<(fabric?140:24);i++) {
+     Thread.sleep(fabric?(i<120?1000:15000):(i==0?60000:15000));
      out.println("Snapshot ms="+(System.nanoTime()-start)/1000000);
-     sampleWorldThreads(out);
+     sampleWorldThreads(out,startup);
      if(out.checkError())break;
     }
    } catch(InterruptedException stopped) {
@@ -315,9 +440,43 @@ public final class HelloLts {
    try { observer=watchWorld(root); }
    catch(Throwable failure) { stage("Cannot start world observer: "+failure); }
   }
-  stage("Invoking original Minecraft "+gameVersion+(gameArgs==null?" demo":" Vanilla instance"));
+  stage("Java 17 max MiB "+Runtime.getRuntime().maxMemory()/1048576L);
+  stage("Invoking original Minecraft "+gameVersion+(gameArgs==null?" demo":fabric?" Fabric instance":" Vanilla instance"));
   try {
-   Class<?> main = Class.forName("net.minecraft.client.main.Main", true, loader);
+   if(fabric){
+    configureFabric(((URLClassLoader)loader).getURLs());
+    stage("Fabric KnotClient selected");
+    Path cache=Path.of(option("--gameDir")).resolve(".fabric");
+    stage(Files.exists(cache.resolve("remappedJars"))&&Files.exists(cache.resolve("processedMods"))
+          ?"Fabric cache visible":"Fabric cache missing");
+    // Check the same ZipFS lifecycle that TinyRemapper needs, without
+    // modifying its output or sharing paths or exception text in the report.
+    Path probe=null;
+    try{
+     probe=Files.createTempDirectory(cache.resolve("remappedJars"),"mcvr-check-");
+     Path file=probe.resolve("check.jar.tmp");
+     try(var zip=java.nio.file.FileSystems.newFileSystem(file,java.util.Map.of("create","true"))){
+      stage(zip.isReadOnly()?"Fabric ZipFS read only":"Fabric ZipFS writable");
+      if(!zip.isReadOnly())Files.writeString(zip.getPath("/probe"),"ok");
+     }
+     try(var zip=java.nio.file.FileSystems.newFileSystem(file)){
+      if(Files.exists(zip.getPath("/probe"))&&"ok".equals(Files.readString(zip.getPath("/probe"))))
+       stage("Fabric ZipFS round trip passed");
+     }
+    }catch(Exception problem){stage("Fabric ZipFS check failed");}
+    finally{
+     if(probe!=null)try{Files.deleteIfExists(probe.resolve("check.jar.tmp"));Files.deleteIfExists(probe);}
+     catch(Exception ignored){stage("Fabric ZipFS cleanup failed");}
+    }
+    Path client=Path.of(System.getProperty("fabric.gameJarPath.client"));
+    stage(Files.exists(client)?"Fabric client visible":"Fabric client missing");
+    boolean visible=true;
+    for(URL entry:((URLClassLoader)loader).getURLs())
+     if(!Files.exists(Path.of(entry.toURI())))visible=false;
+    stage(visible?"Fabric classpath visible":"Fabric classpath incomplete");
+   }
+   Class<?> main = Class.forName(fabric?KNOT:"net.minecraft.client.main.Main", true, loader);
+   if(fabric)stage("Fabric KnotClient initialized");
    nativeStage(14);
    main.getMethod("main", String[].class).invoke(null, (Object) args);
   } catch (Throwable failure) {
@@ -405,9 +564,11 @@ public final class HelloLts {
    nativeStage(11);
    // One coherent owner for the complete old binding, overlay and original game.
    nativeStage(12);
-   try(URLClassLoader loader=new URLClassLoader(urls,ClassLoader.getPlatformClassLoader());
+   try(URLClassLoader loader=fabric?new HelloLts(urls):new URLClassLoader(urls,ClassLoader.getPlatformClassLoader());
        var mount=mountClient(urls[1])) {
     checkResources(loader,mount);
+    // Knot remaps the game JAR and manages its own ZipFS lifecycle.
+    if(fabric)mount.close();
     nativeStage(13);
     ClassLoader previous=Thread.currentThread().getContextClassLoader();
     Thread.currentThread().setContextClassLoader(loader);
@@ -466,5 +627,4 @@ public final class HelloLts {
    return major;
   }
  }
- private HelloLts() { }
 }
