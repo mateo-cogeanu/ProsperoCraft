@@ -53,6 +53,7 @@ extern "C" int client_ps5_audio_event_preinit();
 extern "C" int sceAudioOutInit();
 extern "C" int sceAudioOutOpen(int, int, int, unsigned, unsigned, unsigned);
 extern "C" int sceAudioOutClose(int);
+extern "C" char* client_startup_openal_getenv(const char*);
 extern "C" jint ps5_ps5openal_JNI_OnLoad(JavaVM*, void*);
 extern "C" {
 int client_ps5_audio_early_init_result = INT32_MIN;
@@ -419,10 +420,17 @@ void run(int i){
   stage("Installing row3 fault scope and entering JNI consumer checks");
   int handlers=ps5shaderc_fault_begin();
   if(handlers!=4){ps5shaderc_fault_end();finish(i,-1723,"Incomplete row3 fault recorder");return;}
-  const jint audio_version = setenv("ALSOFT_DRIVERS", "ps5", 1) == 0
-      ? ps5_ps5openal_JNI_OnLoad(vm, nullptr) : JNI_ERR;
-  int rc = audio_version == JNI_VERSION_1_8
-      ? ps5_lts_probe::run(env,bytes,n,stage,register_stage) : -1724;
+  // The resident OpenAL adapter defaults to ps5. As in Shadow1363's MCVR,
+  // query its actual selection without mutating the process environment.
+  const char* driver=client_startup_openal_getenv("ALSOFT_DRIVERS");
+  if(!driver||std::strcmp(driver,"ps5")!=0){
+   ps5shaderc_fault_end();finish(i,-1724,"PS5 audio driver unavailable");return;
+  }
+  stage("OpenAL PS5 backend selected");
+  if(ps5_ps5openal_JNI_OnLoad(vm,nullptr)!=JNI_VERSION_1_8){
+   ps5shaderc_fault_end();finish(i,-1729,"OpenAL initialization failed");return;
+  }
+  int rc=ps5_lts_probe::run(env,bytes,n,stage,register_stage);
 #ifndef JNI_VERSION_21
   JVM_PS5SetExceptionTraceEnabled(false);
 #endif
